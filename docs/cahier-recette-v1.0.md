@@ -62,7 +62,7 @@
 | M3 | Sécurité du rendu | Envoyer un mail de test contenant `<script>alert(1)</script>` et un `onclick` | Aucune exécution de script (Vitest/Trivy l'assurent en CI — vérifier visuellement ici aussi) | ☐ |
 | M4 | Thème du lecteur | Basculer *Auto / Clair / Sombre* dans l'en-tête du lecteur | Appliqué immédiatement au HTML sandboxé **et** au texte brut, choix mémorisé | ☐ |
 | M5 | Menus contextuels | Clic droit sur un mail puis sur un dossier | Toutes les actions annoncées (Archiver, Supprimer, Lu/Non lu, Favori, Spam, Déplacer, Export .eml, Imprimer ; sous-dossier, Renommer, Supprimer) fonctionnent | ☐ |
-| M6 | Réponse / Répondre à tous / Transférer | Utiliser les 3 actions (+ raccourcis `R`, `A`, `F`) | Citation automatique correcte, signaturée du bon compte, envoi vérifié dans Stalwart (Sent) | ☐ |
+| M6 | Réponse / Répondre à tous / Transférer | Utiliser les 3 actions (+ raccourcis `R`, `A`, `F`) | Citation automatique correcte, signature du bon compte, envoi vérifié dans Stalwart (Sent) | ☐ |
 | M7 | Undo Send | Envoyer un mail, annuler dans le délai | Le mail n'atteint **pas** le destinataire, retour au composeur avec contenu intact | ☐ |
 | M8 | Brouillons | Taper un mail, attendre l'auto-save (debounce), fermer l'onglet, rouvrir | Brouillon persisté côté JMAP, compteur Brouillons à jour, réouverture sans perte | ☐ |
 | M9 | Pièces jointes | Envoyer puis recevoir un mail avec PJ (dont image inline `cid:`) | Upload OK, réception avec PJ téléchargeables, image `cid:` rendue inline | ☐ |
@@ -93,7 +93,7 @@
 | K1 | CRUD complet | Créer, modifier (crayon), supprimer un contact | Synchronisation Stalwart immédiate, pas de doublon ni d'orphelin | ☐ |
 | K2 | Import/Export vCard | Importer un `.vcf`, exporter les contacts | Import fidèle (nom, emails, téléphones, notes), export ré-importable | ☐ |
 | K3 | Clic pour composer | Cliquer sur l'adresse d'un contact | Fenêtre *Nouveau message* pré-remplie avec le bon destinataire | ☐ |
-| K4 | Recherche | Chercher par nom/-email (multi-mots) | Résultats pertinents et instantanés | ☐ |
+| K4 | Recherche | Chercher par nom / email (multi-mots) | Résultats pertinents et instantanés | ☐ |
 
 ## 7. Filtres Sieve (RFC 9661)
 
@@ -132,7 +132,7 @@
 | T2 | Mobile responsive | Utiliser le webmail installé sur un téléphone | Layout utilisable, panels flottants, clic droit remplacé par une action accessible | ☐ |
 | T3 | Clavier & a11y | Naviguer au clavier (Tab, raccourcis R/A/F), vérifier focus visible et libellés | Focus visible partout, ARIA cohérents, conformité Lighthouse ≥ 90 (contrôlé en CI, confirmer en prod) | ☐ |
 | T4 | Thèmes | Basculer BoWiz / Sombre / Clair sur toutes les vues | Aucun texte illisible ni contraste cassé dans les 3 thèmes (y compris lecteur et modales) | ☐ |
-| T5 | Sobriété | Mesurer RAM du conteneur (`docker stats`) et taille de l'image | Conforme aux métriques annoncées (~10 MiB RAM au repos, image < 12 Mo, `dist/` < 2 MiB) | ☐ |
+| T5 | Sobriété | Mesurer RAM du conteneur (`docker stats`) et taille de l'image | Conforme aux métriques annoncées (~10 MiB RAM au repos, image < 12 Mo compressée (< 25 Mo locale), `dist/` < 2 MiB) | ☐ |
 | T6 | Performance réseau | Charger l'app à froid puis à chaud | Assets statiques en cache immuable, gzip actif, pas de re-téléchargement des assets versionnés | ☐ |
 
 ---
@@ -142,7 +142,7 @@
 **GO si :**
 - ✅ 0 scénario ❌, y compris tous les scénarios de sécurité (A8, A9, M3, X1–X3)
 - ✅ Tous les ⚠️ documentés comme limites connues (CHANGELOG / Wiki) et acceptés
-- ✅ CI verte sur le tag candidat (race, govulncheck, Trivy 0 HIGH/CRITICAL, Lighthouse ≥ 90, budgets Green IT)
+- ✅ CI verte sur le tag candidat (race, govulncheck, Trivy 0 HIGH/CRITICAL, Lighthouse ≥ 90, budgets Green IT, SBOM + signature `cosign verify` valide)
 
 **NO-GO si :**
 - ❌ Un seul scénario de sécurité ou de perte de données (M8, M13, C3, C4, K1) échoue
