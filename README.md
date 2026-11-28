@@ -139,6 +139,12 @@ docker compose pull && docker compose up -d
 ghcr.io/boris22100/enveloppe:latest
 ```
 
+## Transparence & démarche (IA)
+
+**Enveloppe** est un projet conçu avec cœur, exigence et transparence. Le code a été développé en binôme avec **Gemini**, puis relu, challengé et audité à l'aide de **Mistral Vibe**.
+
+Ici, l'IA n'est jamais en pilote automatique : chaque choix d'architecture, chaque ligne critique et chaque compromis de sécurité ou de sobriété sont pensés, testés en conditions réelles (sur un vrai serveur Stalwart) et validés par un humain. Les garde-fous automatisés (tests unitaires et E2E, `govulncheck`, Trivy, Lighthouse, budgets Green IT, SBOM et signature Cosign) viennent verrouiller le tout.
+
 ## 📄 Licence
 
 Distribué sous licence **MIT**. Voir `LICENSE` pour plus d'informations.
