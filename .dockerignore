@@ -1,0 +1,24 @@
+# Git & CI
+.git
+.gitignore
+.github
+
+# Documentation & fichiers locaux
+*.md
+LICENSE
+docker-compose*.yml
+.env
+.env.*
+
+# Frontend (reconstruit dans le stage node)
+frontend/node_modules
+frontend/dist
+frontend/.svelte-kit
+frontend/test-results
+frontend/playwright-report
+frontend/e2e
+
+# Backend (reconstruit dans le stage go)
+backend/static
+backend/tmp
+*.log
