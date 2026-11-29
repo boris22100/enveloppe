@@ -3,6 +3,15 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [Unreleased]
+
+### Added
+- **Déclaration d'accessibilité (`ACCESSIBILITY.md`)** : objectifs (cible WCAG 2.2 AA), état des vérifications (Lighthouse ≥ 90 en CI, `svelte-check`, contrastes), environnements pris en charge, limitations connues (clic droit non clavier, FR uniquement, hors-ligne), procédure de signalement d'obstacles et engagements de traitement. Conforme à la reconnaissance `ACCESSIBILITY.md` par GitHub (Community Standards).
+- **Politique de sécurité (`SECURITY.md`)** : versions supportées, signalement privé via GitHub (Security → Report a vulnerability), engagements de délai (72 h / 7 j / 90 j), périmètre inclusif et exclusif (responsabilités de l'exploitant), bonnes pratiques d'exploitation, divulgation coordonnée.
+
+### Changed
+- **CHANGELOG** : ajout d'une section `[Unreleased]` permanente en tête de fichier.
+
 ## [0.10.5] - 2026-11-28
 
 ### Added
