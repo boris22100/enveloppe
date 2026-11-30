@@ -51,6 +51,7 @@
   let sievePrefill = $state<{ from?: string; subject?: string } | null>(null);
   const savedRail = typeof localStorage !== 'undefined' ? localStorage.getItem('enveloppe_rail_expanded') : null;
   let railExpanded = $state(savedRail === null ? true : savedRail === 'true');
+  let mobileNavOpen = $state(false);
 
   let mailboxes = $state<Mailbox[]>([]);
   let activeMailboxId = $state<string | null>(null);
@@ -1052,8 +1053,18 @@
   <LoginPage onLoggedIn={loadAccounts} />
 {:else}
   <div class="env-app flex h-screen w-screen overflow-hidden">
-    <!-- Barre latérale style AdGuard Home 1.0 -->
-    <aside aria-label="Navigation principale" class="env-sidebar flex shrink-0 flex-col justify-between border-r transition-all duration-150 {railExpanded ? 'w-64' : 'w-16'}">
+    <!-- Fond sombre mobile pour fermer le tiroir -->
+    {#if mobileNavOpen}
+      <button
+        type="button"
+        aria-label="Fermer le menu"
+        onclick={() => (mobileNavOpen = false)}
+        class="fixed inset-0 z-30 bg-black/50 md:hidden"
+      ></button>
+    {/if}
+
+    <!-- Barre latérale style AdGuard Home 1.0 (tiroir fixe sur mobile) -->
+    <aside aria-label="Navigation principale" class="env-sidebar fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col justify-between border-r transition-transform duration-150 md:static md:z-auto md:translate-x-0 md:transition-all {mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} {railExpanded ? 'md:w-64' : 'md:w-16'}">
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <!-- En-tête marque + bascule -->
         <div class="env-border flex h-14 shrink-0 items-center justify-between border-b px-3.5">
@@ -1108,7 +1119,7 @@
 
         <!-- Menu principal (style AdGuard 1.0) -->
         <nav aria-label="Sections principales" class="space-y-0.5 p-2.5 {railExpanded ? '' : 'flex flex-col items-center'}">
-          <button type="button" onclick={() => (activeTab = 'mail')} aria-current={activeTab === 'mail' ? 'page' : undefined} title="Messagerie" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'mail' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+          <button type="button" onclick={() => { activeTab = 'mail'; mobileNavOpen = false; }} aria-current={activeTab === 'mail' ? 'page' : undefined} title="Messagerie" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'mail' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
             <span>✉️</span>{#if railExpanded}<span>Messagerie</span>{/if}
           </button>
 
@@ -1171,16 +1182,16 @@
             </div>
           {/if}
 
-          <button type="button" onclick={() => (activeTab = 'contacts')} aria-current={activeTab === 'contacts' ? 'page' : undefined} title="Contacts" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'contacts' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+          <button type="button" onclick={() => { activeTab = 'contacts'; mobileNavOpen = false; }} aria-current={activeTab === 'contacts' ? 'page' : undefined} title="Contacts" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'contacts' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
             <span>👤</span>{#if railExpanded}<span>Contacts</span>{/if}
           </button>
-          <button type="button" onclick={() => (activeTab = 'calendar')} aria-current={activeTab === 'calendar' ? 'page' : undefined} title="Calendrier" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'calendar' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+          <button type="button" onclick={() => { activeTab = 'calendar'; mobileNavOpen = false; }} aria-current={activeTab === 'calendar' ? 'page' : undefined} title="Calendrier" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'calendar' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
             <span>📅</span>{#if railExpanded}<span>Calendrier</span>{/if}
           </button>
-          <button type="button" onclick={() => (activeTab = 'sieve')} aria-current={activeTab === 'sieve' ? 'page' : undefined} title="Filtres (Sieve)" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'sieve' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+          <button type="button" onclick={() => { activeTab = 'sieve'; mobileNavOpen = false; }} aria-current={activeTab === 'sieve' ? 'page' : undefined} title="Filtres (Sieve)" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'sieve' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
             <span>⚡</span>{#if railExpanded}<span>Filtres</span>{/if}
           </button>
-          <button type="button" onclick={() => (activeTab = 'security')} aria-current={activeTab === 'security' ? 'page' : undefined} title="Sécurité & Signatures" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'security' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+          <button type="button" onclick={() => { activeTab = 'security'; mobileNavOpen = false; }} aria-current={activeTab === 'security' ? 'page' : undefined} title="Sécurité & Signatures" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'security' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
             <span>🛡️</span>{#if railExpanded}<span>Sécurité</span>{/if}
           </button>
         </nav>
@@ -1215,45 +1226,65 @@
 
     <!-- Zone principale style AdGuard Home 1.0 (en-tête net + cartes blanches/sombres à bordures fines) -->
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {#if activeTab !== 'mail'}
+        <div class="env-panel env-border flex h-12 shrink-0 items-center gap-3 border-b px-3 md:hidden">
+          <button
+            type="button"
+            onclick={() => { mobileNavOpen = !mobileNavOpen; if (mobileNavOpen) railExpanded = true; }}
+            aria-label="Ouvrir le menu"
+            class="env-muted env-hover rounded-lg p-1.5 text-base"
+          >☰</button>
+          <span class="env-text truncate text-base font-bold capitalize">{activeTab === 'sieve' ? 'Filtres' : activeTab === 'security' ? 'Sécurité' : activeTab === 'calendar' ? 'Calendrier' : 'Contacts'}</span>
+        </div>
+      {/if}
+
       {#if activeTab === 'mail'}
-        <header class="env-panel env-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
-          <div class="flex min-w-0 items-center gap-3">
+        <header class="env-panel env-border flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 md:gap-4 md:px-6">
+          <div class="flex min-w-0 items-center gap-2 md:gap-3">
             <button
               type="button"
               onclick={() => {
-                if (!railExpanded) { railExpanded = true; showFolders = true; }
-                else { showFolders = !showFolders; }
+                if (window.innerWidth < 768) {
+                  mobileNavOpen = !mobileNavOpen;
+                  if (mobileNavOpen) { railExpanded = true; showFolders = true; }
+                } else if (!railExpanded) {
+                  railExpanded = true; showFolders = true;
+                } else {
+                  showFolders = !showFolders;
+                }
               }}
               title="Afficher/Masquer les dossiers"
               aria-label="Afficher/Masquer les dossiers"
-              class="env-muted env-hover rounded-lg p-1.5 text-base"
+              class="env-muted env-hover shrink-0 rounded-lg p-1.5 text-base"
             >☰</button>
-            <h1 class="env-text truncate text-xl font-bold tracking-tight">{folderDisplayName(activeMailbox)}</h1>
+            <h1 class="env-text truncate text-base font-bold tracking-tight md:text-xl">{folderDisplayName(activeMailbox)}</h1>
             {#if activeMailbox && activeMailbox.unreadEmails > 0}
-              <span class="env-accent-soft rounded-full px-2.5 py-0.5 text-xs font-semibold">{activeMailbox.unreadEmails} non lu(s)</span>
+              <span class="env-accent-soft hidden shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold sm:inline-flex">{activeMailbox.unreadEmails} non lu(s)</span>
             {/if}
           </div>
 
-          <div class="flex items-center gap-2.5">
+          <div class="flex shrink-0 items-center gap-1.5 md:gap-2.5">
             {#if activeMailbox}
               <button
                 type="button"
                 disabled={batchBusy}
                 onclick={() => handleMarkMailboxRead(activeMailbox!)}
-                class="env-input env-hover env-muted rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                title="Tout marquer lu"
+                aria-label="Tout marquer lu"
+                class="env-input env-hover env-muted shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 md:px-3"
               >
-                ✓ Tout marquer lu
+                ✓<span class="hidden sm:inline"> Tout marquer lu</span>
               </button>
             {/if}
-            <button type="button" onclick={openNewComposer} class="env-accent-bg rounded-lg px-4 py-1.5 text-xs font-semibold shadow-2xs hover:opacity-95">
-              Nouveau message (C)
+            <button type="button" onclick={openNewComposer} class="env-accent-bg shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold shadow-2xs hover:opacity-95 md:px-4">
+              <span class="sm:hidden">+ Nouveau</span><span class="hidden sm:inline">Nouveau message (C)</span>
             </button>
           </div>
         </header>
 
-        <div class="flex min-h-0 flex-1 gap-5 overflow-hidden p-5">
+        <div class="flex min-h-0 flex-1 gap-0 overflow-hidden p-2 md:gap-5 md:p-5">
           <!-- Carte liste des messages -->
-          <section aria-label="Liste des messages" class="env-card flex w-[26rem] shrink-0 flex-col overflow-hidden rounded-xl border shadow-2xs">
+          <section aria-label="Liste des messages" class="env-card w-full shrink-0 flex-col overflow-hidden rounded-xl border shadow-2xs md:w-[26rem] {selectedEmail ? 'hidden md:flex' : 'flex'}">
             <div class="env-border space-y-2 border-b p-3.5">
               <div class="relative flex items-center">
                 <input
@@ -1370,8 +1401,18 @@
           </section>
 
           <!-- Carte lecteur de message -->
-          <main class="min-w-0 flex-1">
+          <main class="min-w-0 flex-1 flex-col {selectedEmail ? 'flex' : 'hidden md:flex'}">
             {#if selectedEmail && activeBody && activeAccountId}
+              <div class="env-panel env-border mb-2 flex shrink-0 items-center justify-between rounded-xl border px-3 py-2 md:hidden">
+                <button
+                  type="button"
+                  onclick={() => { selectedEmail = null; activeBody = null; }}
+                  class="env-accent-text flex items-center gap-1.5 text-xs font-semibold"
+                >
+                  ← Retour aux messages
+                </button>
+              </div>
+              <div class="min-h-0 flex-1">
               <MailReader
                 accountId={activeAccountId}
                 jmapAccountId={activeBody.jmapAccountId}
@@ -1392,19 +1433,20 @@
                 onReplyAll={() => startReply(true)}
                 onForward={startForward}
               />
+              </div>
             {:else}
               <div class="env-card env-faint flex h-full items-center justify-center rounded-xl border text-sm shadow-2xs">Sélectionne un message</div>
             {/if}
           </main>
         </div>
       {:else if activeTab === 'contacts' && activeAccountId}
-        <main class="min-w-0 flex-1 overflow-hidden p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><ContactsView accountId={activeAccountId} onComposeTo={openNewComposerTo} /></div></main>
+        <main class="min-w-0 flex-1 overflow-hidden p-2 md:p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><ContactsView accountId={activeAccountId} onComposeTo={openNewComposerTo} /></div></main>
       {:else if activeTab === 'calendar' && activeAccountId}
-        <main class="min-w-0 flex-1 overflow-hidden p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><CalendarView accountId={activeAccountId} organizerEmail={activeAccount?.username || ''} /></div></main>
+        <main class="min-w-0 flex-1 overflow-hidden p-2 md:p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><CalendarView accountId={activeAccountId} organizerEmail={activeAccount?.username || ''} /></div></main>
       {:else if activeTab === 'sieve' && activeAccountId}
-        <main class="min-w-0 flex-1 overflow-hidden p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><SieveView accountId={activeAccountId} {mailboxes} prefill={sievePrefill} onPrefillConsumed={() => (sievePrefill = null)} /></div></main>
+        <main class="min-w-0 flex-1 overflow-hidden p-2 md:p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><SieveView accountId={activeAccountId} {mailboxes} prefill={sievePrefill} onPrefillConsumed={() => (sievePrefill = null)} /></div></main>
       {:else if activeTab === 'security' && activeAccount}
-        <main class="min-w-0 flex-1 overflow-hidden p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><SecurityView account={activeAccount} onLogout={handleLogout} /></div></main>
+        <main class="min-w-0 flex-1 overflow-hidden p-2 md:p-5"><div class="env-card h-full overflow-hidden rounded-xl border shadow-2xs"><SecurityView account={activeAccount} onLogout={handleLogout} /></div></main>
       {/if}
     </div>
   </div>
