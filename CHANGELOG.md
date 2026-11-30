@@ -3,6 +3,15 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [0.10.6] - 2026-11-30
+
+### Sécurité & Infrastructure
+- Passage de l'image Docker finale de `distroless/static-debian12` à `FROM scratch` (utilisateur non-root `65532:65532`, `ca-certificates` à jour et compilation Go avec `-tags timetzdata`) afin d'éliminer les alertes OS (`ca-certificates`/`tzdata`) sur Trivy (0 vulnérabilité).
+
+### Documentation & Gouvernance
+- Ajout de `ACCESSIBILITY.md` et `SECURITY.md` à la racine du dépôt.
+- Ajout du cahier de recette `v1.0` (`docs/cahier-recette-v1.0.md`) et de la section *Transparence & démarche (IA)* dans le `README.md`.
+
 ## [Unreleased]
 
 ### Added
