@@ -3,6 +3,13 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [0.10.7] - 2026-11-30
+
+### Interface & Mobile (PWA)
+- Passage de la barre latérale en tiroir (`drawer`) fixe avec fond sombre cliquable sous `768px`, fermée par défaut sur mobile.
+- En-tête de messagerie compacté pour éviter tout débordement horizontal sur petit écran.
+- Affichage 1 colonne sur mobile (liste des messages ou lecteur plein écran avec bouton *Retour aux messages*) et accès au menu `☰` depuis toutes les vues.
+
 ## [0.10.6] - 2026-11-30
 
 ### Sécurité & Infrastructure
