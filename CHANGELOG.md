@@ -3,6 +3,15 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [1.0.0] - 2026-12-01
+
+### Version stable 1.0.0
+- Validation complète de bout en bout sur instance **Stalwart Mail Server** réelle (60 scénarios du cahier de recette `v1.0` : 0 KO).
+- **Messagerie JMAP** : multi-comptes, lecture HTML sandboxée (blocage images distantes, thème lecteur *Auto / Clair / Sombre*), fils de discussion, brouillons auto-sauvegardés, *Undo Send*, pièces jointes inline `cid:`, recherche locale et serveur, file d'envoi hors-ligne (*Outbox*).
+- **Calendrier (JSCalendar) & Contacts (JSContact)** : vues Mois/Semaine/Jour, invitations et annulations `.ics` (RFC 5545), récurrences, glisser-déposer, tâches, import/export vCard et `.ics`.
+- **Filtres Sieve (RFC 9661)** : éditeur visuel avec round-trip `@metadata`, éditeur brut avec validation serveur, répondeur *Vacation* et gestion multi-scripts.
+- **Sécurité, Accessibilité & Sobriété** : authentification OIDC + PKCE (CIMD / client classique) et Basic Auth, sessions chiffrées AES-GCM (`HttpOnly`/`Secure`/`SameSite=Lax`), protection anti-SSRF (`ALLOWED_JMAP_SERVERS`), image Docker `FROM scratch` non-root (`0` CVE OS, SBOM + signature Cosign *keyless*), PWA hors-ligne avec Push VAPID, interface responsive desktop/mobile et déclarations `SECURITY.md` / `ACCESSIBILITY.md`.
+
 ## [0.10.8] - 2026-12-01
 
 ### Interface mobile & PWA
