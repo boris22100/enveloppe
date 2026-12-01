@@ -52,6 +52,7 @@
   const savedRail = typeof localStorage !== 'undefined' ? localStorage.getItem('enveloppe_rail_expanded') : null;
   let railExpanded = $state(savedRail === null ? true : savedRail === 'true');
   let mobileNavOpen = $state(false);
+  let navExpanded = $derived(mobileNavOpen || railExpanded);
 
   let mailboxes = $state<Mailbox[]>([]);
   let activeMailboxId = $state<string | null>(null);
@@ -1063,12 +1064,12 @@
       ></button>
     {/if}
 
-    <!-- Barre latérale style AdGuard Home 1.0 (tiroir fixe sur mobile) -->
-    <aside aria-label="Navigation principale" class="env-sidebar fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col justify-between border-r transition-transform duration-150 md:static md:z-auto md:translate-x-0 md:transition-all {mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} {railExpanded ? 'md:w-64' : 'md:w-16'}">
+    <!-- Barre latérale style AdGuard Home 1.0 (tiroir fixe compact sur mobile) -->
+    <aside aria-label="Navigation principale" class="env-sidebar fixed inset-y-0 left-0 z-40 flex w-56 max-w-[78vw] shrink-0 flex-col justify-between border-r transition-transform duration-150 md:static md:z-auto md:max-w-none md:translate-x-0 md:transition-all {mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} {railExpanded ? 'md:w-64' : 'md:w-16'}">
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <!-- En-tête marque + bascule -->
         <div class="env-border flex h-14 shrink-0 items-center justify-between border-b px-3.5">
-          {#if railExpanded}
+          {#if navExpanded}
             <div class="flex items-center gap-2.5">
               <div class="flex items-baseline gap-1.5 leading-tight">
                 <span class="env-text text-sm font-bold tracking-tight">enveloppe</span>
@@ -1082,49 +1083,55 @@
             onclick={() => (railExpanded = !railExpanded)}
             aria-expanded={railExpanded}
             title={railExpanded ? 'Rétracter le menu' : 'Déplier le menu'}
-            class="env-muted env-hover flex h-8 w-8 items-center justify-center rounded-lg text-sm {railExpanded ? '' : 'mx-auto'}"
+            class="env-muted env-hover hidden h-8 w-8 items-center justify-center rounded-lg text-sm md:flex {railExpanded ? '' : 'mx-auto'}"
           >
             {railExpanded ? '«' : '»'}
           </button>
+          <button
+            type="button"
+            onclick={() => (mobileNavOpen = false)}
+            aria-label="Fermer le menu"
+            class="env-muted env-hover flex h-8 w-8 items-center justify-center rounded-lg text-sm md:hidden"
+          >✕</button>
         </div>
 
         <!-- Sélecteur de comptes -->
-        <div class="env-border border-b p-2.5 {railExpanded ? 'space-y-1' : 'flex flex-col items-center gap-1.5'}">
+        <div class="env-border border-b p-2.5 {navExpanded ? 'space-y-1' : 'flex flex-col items-center gap-1.5'}">
           {#each accounts as acc}
             <button
               type="button"
-              onclick={() => selectAccount(acc.id)}
+              onclick={() => { selectAccount(acc.id); mobileNavOpen = false; }}
               aria-current={activeAccountId === acc.id ? 'true' : undefined}
               title="{acc.label} ({acc.host})"
-              class="flex items-center gap-2.5 rounded-lg text-sm transition-colors {railExpanded ? 'w-full px-2.5 py-1.5 text-left' : 'h-9 w-9 justify-center'} {activeAccountId === acc.id ? 'env-active env-accent-text font-semibold' : 'env-muted env-hover'}"
+              class="flex items-center gap-2.5 rounded-lg text-sm transition-colors {navExpanded ? 'w-full px-2.5 py-1.5 text-left' : 'h-9 w-9 justify-center'} {activeAccountId === acc.id ? 'env-active env-accent-text font-semibold' : 'env-muted env-hover'}"
             >
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold" style="background-color: {acc.color}; color: #08101A;">
                 {acc.label.slice(0, 2).toUpperCase()}
               </span>
-              {#if railExpanded}
+              {#if navExpanded}
                 <span class="truncate">{acc.label}</span>
               {/if}
             </button>
           {/each}
           <button
             type="button"
-            onclick={() => (showAccountModal = true)}
+            onclick={() => { showAccountModal = true; mobileNavOpen = false; }}
             title="Ajouter un compte"
-            class="env-muted env-hover flex items-center gap-2.5 rounded-lg text-xs font-medium {railExpanded ? 'w-full px-2.5 py-1.5' : 'h-8 w-8 justify-center'}"
+            class="env-muted env-hover flex items-center gap-2.5 rounded-lg text-xs font-medium {navExpanded ? 'w-full px-2.5 py-1.5' : 'h-8 w-8 justify-center'}"
           >
             <span>+</span>
-            {#if railExpanded}<span>Ajouter un compte</span>{/if}
+            {#if navExpanded}<span>Ajouter un compte</span>{/if}
           </button>
         </div>
 
         <!-- Menu principal (style AdGuard 1.0) -->
-        <nav aria-label="Sections principales" class="space-y-0.5 p-2.5 {railExpanded ? '' : 'flex flex-col items-center'}">
-          <button type="button" onclick={() => { activeTab = 'mail'; mobileNavOpen = false; }} aria-current={activeTab === 'mail' ? 'page' : undefined} title="Messagerie" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'mail' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
-            <span>✉️</span>{#if railExpanded}<span>Messagerie</span>{/if}
+        <nav aria-label="Sections principales" class="space-y-0.5 p-2.5 {navExpanded ? '' : 'flex flex-col items-center'}">
+          <button type="button" onclick={() => { activeTab = 'mail'; mobileNavOpen = false; }} aria-current={activeTab === 'mail' ? 'page' : undefined} title="Messagerie" class="flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'mail' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+            <span>✉️</span>{#if navExpanded}<span>Messagerie</span>{/if}
           </button>
 
           <!-- Sous-arborescence Dossiers intégrée à la sidebar quand Messagerie est actif et déplié -->
-          {#if activeTab === 'mail' && railExpanded && showFolders}
+          {#if activeTab === 'mail' && navExpanded && showFolders}
             <div class="space-y-0.5 py-1 pl-3">
               {#each mailboxes as box}
                 <div
@@ -1138,7 +1145,7 @@
                 >
                   <button
                     type="button"
-                    onclick={() => selectMailbox(box.id)}
+                    onclick={() => { selectMailbox(box.id); mobileNavOpen = false; }}
                     class="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
                   >
                     <span class="shrink-0 opacity-80">{box.depth ? '📁' : (box.role && ROLE_META[box.role]?.icon) || '📁'}</span>
@@ -1182,24 +1189,24 @@
             </div>
           {/if}
 
-          <button type="button" onclick={() => { activeTab = 'contacts'; mobileNavOpen = false; }} aria-current={activeTab === 'contacts' ? 'page' : undefined} title="Contacts" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'contacts' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
-            <span>👤</span>{#if railExpanded}<span>Contacts</span>{/if}
+          <button type="button" onclick={() => { activeTab = 'contacts'; mobileNavOpen = false; }} aria-current={activeTab === 'contacts' ? 'page' : undefined} title="Contacts" class="flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'contacts' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+            <span>👤</span>{#if navExpanded}<span>Contacts</span>{/if}
           </button>
-          <button type="button" onclick={() => { activeTab = 'calendar'; mobileNavOpen = false; }} aria-current={activeTab === 'calendar' ? 'page' : undefined} title="Calendrier" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'calendar' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
-            <span>📅</span>{#if railExpanded}<span>Calendrier</span>{/if}
+          <button type="button" onclick={() => { activeTab = 'calendar'; mobileNavOpen = false; }} aria-current={activeTab === 'calendar' ? 'page' : undefined} title="Calendrier" class="flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'calendar' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+            <span>📅</span>{#if navExpanded}<span>Calendrier</span>{/if}
           </button>
-          <button type="button" onclick={() => { activeTab = 'sieve'; mobileNavOpen = false; }} aria-current={activeTab === 'sieve' ? 'page' : undefined} title="Filtres (Sieve)" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'sieve' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
-            <span>⚡</span>{#if railExpanded}<span>Filtres</span>{/if}
+          <button type="button" onclick={() => { activeTab = 'sieve'; mobileNavOpen = false; }} aria-current={activeTab === 'sieve' ? 'page' : undefined} title="Filtres (Sieve)" class="flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'sieve' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+            <span>⚡</span>{#if navExpanded}<span>Filtres</span>{/if}
           </button>
-          <button type="button" onclick={() => { activeTab = 'security'; mobileNavOpen = false; }} aria-current={activeTab === 'security' ? 'page' : undefined} title="Sécurité & Signatures" class="flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'security' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
-            <span>🛡️</span>{#if railExpanded}<span>Sécurité</span>{/if}
+          <button type="button" onclick={() => { activeTab = 'security'; mobileNavOpen = false; }} aria-current={activeTab === 'security' ? 'page' : undefined} title="Sécurité & Signatures" class="flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-2' : 'h-9 w-9 justify-center'} {activeTab === 'security' ? 'env-accent-text env-active font-semibold' : 'env-muted env-hover'}">
+            <span>🛡️</span>{#if navExpanded}<span>Sécurité</span>{/if}
           </button>
         </nav>
       </div>
 
       <!-- Pied de barre latérale : stockage, thème, notifications, déconnexion -->
-      <div class="env-border shrink-0 space-y-1 border-t p-2.5 {railExpanded ? '' : 'flex flex-col items-center'}">
-        {#if quota && railExpanded}
+      <div class="env-border shrink-0 space-y-1 border-t p-2.5 {navExpanded ? '' : 'flex flex-col items-center'}">
+        {#if quota && navExpanded}
           <div class="env-card mb-2 rounded-lg border p-2.5">
             <div class="env-muted mb-1 flex items-center justify-between text-[11px]">
               <span>Stockage</span>
@@ -1212,14 +1219,14 @@
           </div>
         {/if}
 
-        <button type="button" onclick={cycleTheme} title={themeLabel} aria-label={themeLabel} class="env-muted env-hover flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
-          <span>{themeIcon}</span>{#if railExpanded}<span class="truncate">{themeLabel}</span>{/if}
+        <button type="button" onclick={cycleTheme} title={themeLabel} aria-label={themeLabel} class="env-muted env-hover flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
+          <span>{themeIcon}</span>{#if navExpanded}<span class="truncate">{themeLabel}</span>{/if}
         </button>
-        <button type="button" onclick={handleEnablePush} title="Notifications" class="env-muted env-hover flex items-center gap-3 rounded-lg text-sm {railExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
-          <span>🔔</span>{#if railExpanded}<span>Notifications</span>{/if}
+        <button type="button" onclick={handleEnablePush} title="Notifications" class="env-muted env-hover flex items-center gap-3 rounded-lg text-sm {navExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
+          <span>🔔</span>{#if navExpanded}<span>Notifications</span>{/if}
         </button>
-        <button type="button" onclick={handleLogout} title="Déconnexion" class="env-muted flex items-center gap-3 rounded-lg text-sm hover:bg-red-500/10 hover:text-red-500 {railExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
-          <span>🚪</span>{#if railExpanded}<span>Déconnexion</span>{/if}
+        <button type="button" onclick={handleLogout} title="Déconnexion" class="env-muted flex items-center gap-3 rounded-lg text-sm hover:bg-red-500/10 hover:text-red-500 {navExpanded ? 'w-full px-3 py-1.5' : 'h-9 w-9 justify-center'}">
+          <span>🚪</span>{#if navExpanded}<span>Déconnexion</span>{/if}
         </button>
       </div>
     </aside>
@@ -1230,7 +1237,7 @@
         <div class="env-panel env-border flex h-12 shrink-0 items-center gap-3 border-b px-3 md:hidden">
           <button
             type="button"
-            onclick={() => { mobileNavOpen = !mobileNavOpen; if (mobileNavOpen) railExpanded = true; }}
+            onclick={() => (mobileNavOpen = !mobileNavOpen)}
             aria-label="Ouvrir le menu"
             class="env-muted env-hover rounded-lg p-1.5 text-base"
           >☰</button>
@@ -1246,7 +1253,7 @@
               onclick={() => {
                 if (window.innerWidth < 768) {
                   mobileNavOpen = !mobileNavOpen;
-                  if (mobileNavOpen) { railExpanded = true; showFolders = true; }
+                  if (mobileNavOpen) showFolders = true;
                 } else if (!railExpanded) {
                   railExpanded = true; showFolders = true;
                 } else {

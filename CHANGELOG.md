@@ -3,6 +3,12 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [0.10.8] - 2026-12-01
+
+### Interface mobile & PWA
+- Découplage complet entre le tiroir mobile (`navExpanded`) et le mode rétracté desktop (`railExpanded`) : le menu mobile affiche toujours ses libellés et dossiers, avec une largeur compacte (`w-56`) et une fermeture automatique au choix d'un dossier ou d'un compte.
+- Suppression des appels externes vers `icons.duckduckgo.com` dans `SenderAvatar` (avatars locaux à initiales uniquement) et filtrage des requêtes cross-origin dans le Service Worker (`sw.ts`) afin d'éliminer les erreurs CSP en console et toute fuite de domaines expéditeurs.
+
 ## [0.10.7] - 2026-11-30
 
 ### Interface & Mobile (PWA)
