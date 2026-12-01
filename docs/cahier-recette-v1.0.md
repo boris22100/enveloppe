@@ -152,10 +152,10 @@
 
 | Champ | Valeur |
 | :--- | :--- |
-| Version testée | `v1.0.0-rc__` |
-| Date de recette | ____-__-__ |
-| Recetteur | ____________ |
-| Instance Stalwart | ____________ (version : ______) |
-| Navigateurs testés | ____________ |
+| Version testée | `v1.0` |
+| Date de recette | 01/12/2027 |
+| Recetteur | Boris |
+| Instance Stalwart | Perso (version : 1.2.2) |
+| Navigateurs testés | Chrome/FF |
 | Résultat global | ☐ GO ☐ NO-GO |
-| Scénarios ⚠️ reportés en limites connues | ____________ |
+| Scénarios ⚠️ reportés en limites connues | NON |
