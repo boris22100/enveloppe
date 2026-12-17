@@ -8,6 +8,9 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: read # moindre privilège par défaut ; jobs sensibles surélèvent localement
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -20,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26"
 
@@ -49,15 +52,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
       - name: Set up Go (for A11y server audit)
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26"
 
@@ -89,7 +92,7 @@ jobs:
           cd backend
           APP_VERSION="${{ steps.ver.outputs.version }}" go build -ldflags="-X main.appVersion=${{ steps.ver.outputs.version }}" -o /tmp/jmap-pwa-audit .
 
-          SESSION_SECRET="ci-lighthouse-secret-2026-enveloppe" \
+          SESSION_SECRET="ci-$(openssl rand -hex 32)" \
           PORT="8080" \
           /tmp/jmap-pwa-audit >/tmp/jmap-pwa-audit.log 2>&1 &
           SERVER_PID=$!
@@ -139,15 +142,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26"
 
@@ -161,7 +164,7 @@ jobs:
       - name: Install Playwright Chromium & run E2E suite
         working-directory: frontend
         run: |
-          SESSION_SECRET="ci-e2e-secret-2026-enveloppe" PORT="8080" /tmp/jmap-pwa-e2e >/tmp/jmap-pwa-e2e.log 2>&1 &
+          SESSION_SECRET="ci-$(openssl rand -hex 32)" PORT="8080" /tmp/jmap-pwa-e2e >/tmp/jmap-pwa-e2e.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true; rm -f /tmp/jmap-pwa-e2e /tmp/jmap-pwa-e2e.log' EXIT
           for i in $(seq 1 40); do
@@ -183,13 +186,13 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Resolve dynamic app version
         id: ver
@@ -205,7 +208,7 @@ jobs:
 
       - name: Extract metadata (tags, labels)
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -216,7 +219,7 @@ jobs:
 
 
       - name: Build local image for size & Trivy audit
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           load: true
@@ -247,7 +250,7 @@ jobs:
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -256,7 +259,7 @@ jobs:
       - name: Build and push multi-arch image
         id: push
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -272,7 +275,7 @@ jobs:
 
       - name: Install Cosign
         if: github.event_name != 'pull_request'
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.10.0
 
       - name: Sign container image with Cosign (keyless)
         if: github.event_name != 'pull_request'

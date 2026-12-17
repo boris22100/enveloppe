@@ -23,7 +23,7 @@ Webmail **PWA** ultraléger, moderne, **100 % français** et **100 % JMAP** (*Ma
 - **Contacts (JSContact)** : consultation, création, édition synchronisée (`ContactCard/set`) et autocomplétion des destinataires.
 - **Filtres serveur Sieve (JMAP RFC 9661)** : éditeur hybride combinant un constructeur visuel (*Conditions → Actions* + répondeur *Vacances*) et un éditeur de code Sieve avec validation serveur.
 - **Sécurité & thèmes** : changement de mot de passe intégré (API Stalwart), trois thèmes harmonisés (*BoWiz*, *Sombre*, *Clair*) et bascule de thème par message (*Auto / Clair / Sombre*) et accessibilité clavier/ARIA vérifiée.
-- **Expérience PWA** : installable sur desktop et mobile, cache hors-ligne (`IndexedDB` + Service Worker) et notifications Web Push (auto-découverte VAPID).
+- **Expérience PWA** : installable sur desktop et mobile, cache local navigateur (`IndexedDB` : préférences, brouillons/outbox, cache de lecture) et notifications Web Push (auto-découverte VAPID). Le Service Worker est un simple relais réseau (pas de cache hors-ligne des assets).
 
 ---
 
@@ -32,7 +32,7 @@ Webmail **PWA** ultraléger, moderne, **100 % français** et **100 % JMAP** (*Ma
 | Composant | Version / Cible supportée | Notes |
 | :--- | :--- | :--- |
 | **Serveur JMAP** | **Stalwart Mail Server** (recommandé) & serveurs conformes RFC 8620 / 8621 | Extensions optionnelles : JSContact, JSCalendar, JMAP Sieve (RFC 9661), OIDC PKCE/CIMD |
-| **Backend BFF** | **Go 1.26+** (compilé en binaire statique Linux `amd64` / `arm64`) | Image Distroless non-root (`read_only: true`), zéro dépendance runtime |
+| **Backend BFF** | **Go 1.26+** (compilé en binaire statique Linux `amd64` / `arm64`) | Image `FROM scratch` non-root (`read_only: true`), zéro dépendance runtime |
 | **Frontend Build** | **Node.js 22 LTS**, Svelte 5, Vite, TypeScript (`strict`) | Bundle statique embarqué directement dans le binaire Go (`go:embed`) |
 | **Navigateurs cibles** | Chromium / Chrome / Edge, Firefox, Safari (Desktop & Mobile récents) | HTTPS obligatoire pour Service Worker, Web Push et cookies `Secure` |
 
@@ -40,7 +40,7 @@ Webmail **PWA** ultraléger, moderne, **100 % français** et **100 % JMAP** (*Ma
 
 ## 🌱 Sobriété & Green-IT
 
-- **Image Docker minimale** : ~10 Mo (binaire Go statique sur `gcr.io/distroless/static-debian12:nonroot`, multi-arch `linux/amd64` & `linux/arm64`).
+- **Image Docker minimale** : ~10 Mo (binaire Go statique sur une image `FROM scratch`, multi-arch `linux/amd64` & `linux/arm64`, `0` CVE OS).
 - **Empreinte runtime** : ~10 MiB de RAM et ~0 % CPU au repos, assets `dist/` ~413 Ko (budget CI strictement plafonné à 2 MiB).
 - **Réseau optimisé** : compression Gzip native, cache immuable (`max-age=31536000, immutable`) sur les assets versionnés et requêtes JMAP groupées.
 
@@ -79,10 +79,11 @@ sed -i "s/remplace_moi_par_une_chaine_aleatoire_longue/$(openssl rand -hex 32)/"
 | :--- | :--- | :--- |
 | `PUBLIC_APP_URL` | URL HTTPS publique de votre instance | `[https://webmail.mondomaine.fr](https://webmail.mondomaine.fr)` |
 | `SESSION_SECRET` | Clé secrète (64 caractères hex) pour chiffrer les cookies de session en AES-GCM | *(générée via `openssl rand -hex 32`)* |
-| `ALLOWED_JMAP_SERVERS` | Domaines JMAP autorisés (`*` pour tous, ou liste séparée par des virgules) | `mail.mondomaine.fr` |
+| `ALLOWED_JMAP_SERVERS` | **Obligatoire.** Liste blanche des domaines JMAP autorisés (séparés par des virgules, joker `*` refusé au démarrage) | `mail.mondomaine.fr` |
+| `TRUSTED_PROXY_CIDRS` | *(Optionnel)* CIDR des reverse proxies de confiance devant l'application ; seuls ces proxies peuvent fournir `X-Forwarded-For` / `X-Forwarded-Proto` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` |
 | `OIDC_USE_CIMD` | *(Optionnel)* Utilise l'URL `https://<PUBLIC_APP_URL>/oauth-client.json` comme `client_id` (CIMD) | `false` *(défaut)* |
 | `OIDC_CLIENT_ID` | *(Optionnel)* Identifiant d'un client OAuth2 déclaré manuellement dans Stalwart (prioritaire sur CIMD) | `enveloppe` *(défaut)* |
-| `OIDC_CLIENT_SECRET` | *(Optionnel)* Secret client uniquement pour un client confidentiel (inutile en PKCE public) | *(vide par défaut)* |
+| `OIDC_CLIENT_SECRET` | *(Optionnel)* Secret client pour un client confidentiel (inutile en PKCE public). Si renseigné, `OIDC_ISSUER` doit l'être aussi, sinon le démarrage échoue | *(vide par défaut)* |
 
 ### 3. Activer la connexion OIDC dans Stalwart (Optionnel)
 
@@ -121,13 +122,13 @@ docker compose pull && docker compose up -d
 
 ### Mesures intégrées
 - **Sessions chiffrées** : identifiants ou jetons OAuth2 (`access_token` / `refresh_token`) stockés uniquement dans un cookie chiffré en **AES-GCM** côté client (`HttpOnly`, `Secure`, `SameSite=Lax`).
-- **Isolation du conteneur** : image Distroless sans shell, utilisateur non-root, système de fichiers `read_only: true`, `no-new-privileges:true`.
-- **Durcissement HTTP & Anti-SSRF** : `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, blocage des plages IP privées RFC 1918 (`ip.IsPrivate()`) sur le proxy et non-propagation du header `Authorization` sur redirection cross-domain.
+- **Isolation du conteneur** : image `FROM scratch` (aucun shell, aucun gestionnaire de paquets), utilisateur non-root (UID 65532), système de fichiers `read_only: true`, `no-new-privileges:true`.
+- **Durcissement HTTP & Anti-SSRF** : `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, garde anti-DNS-rebinding (`net.Dialer.Control` refusant loopback/privé/link-local/CGNAT/ULA), URLs de session épinglées à l'hôte JMAP validé, garde CSRF sur toute mutation (`Sec-Fetch-Site`/`Origin`), limite de débit sur les routes sensibles, plafonds de taille de corps par route et non-propagation du header `Authorization` sur redirection cross-domain.
 - **Pipeline CI/CD automatisé** : `go vet`, `go test -race`, `govulncheck`, `svelte-check`, `tsc --noEmit` (mode `strict`), `Vitest`, tests E2E `Playwright`, contrôle des budgets Green IT (`dist/` et taille image Docker), audit Lighthouse Accessibility (`>= 90 %`) et scan Trivy (`CRITICAL`/`HIGH` bloquants).
 
 ### Limites connues & compromis assumés (v1.0)
 - **Cookie de session *stateless* (30 jours)** : le BFF ne conservant aucune base de données serveur, la révocation côté serveur avant expiration du cookie passe par la rotation de `SESSION_SECRET` ou la révocation du jeton OAuth2 dans Stalwart.
-- **Liste blanche JMAP par défaut (`ALLOWED_JMAP_SERVERS=*`)** : activée par défaut pour faciliter l'usage multi-serveurs dès le premier démarrage ; en production mono-serveur, restreignez explicitement cette variable à votre domaine (`mail.mondomaine.fr`).
+- **Liste blanche JMAP obligatoire (`ALLOWED_JMAP_SERVERS`)** : aucune valeur par défaut, le joker `*` et la valeur vide sont refusés au démarrage ; en production mono-serveur, restreignez explicitement cette variable à votre domaine (`mail.mondomaine.fr`).
 - **File d'attente hors-ligne (`Outbox`) *best-effort*** : stockée dans `localStorage` et rejouée séquentiellement au retour de la connexion (`online`), sans garantie transactionnelle ni persistance des pièces jointes lourdes entre rechargements hors-ligne.
 - **Interface uniquement en français** : aucune bascule multilingue intégrée en v1.0.
 

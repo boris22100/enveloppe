@@ -3,6 +3,24 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [1.1.0] - 2026-12-17
+
+### Audit de sécurité complet (P0/P1/P2)
+- **E1 (P0, critique — anti-SSRF)** : garde anti-DNS-rebinding via `net.Dialer.Control` refusant loopback, privé, link-local, CGNAT et ULA sur les deux clients HTTP sortants ; `ALLOWED_JMAP_SERVERS` désormais **obligatoire** (joker `*` et valeur vide refusés au démarrage) ; URLs de session (`apiUrl`, `downloadUrl`, `uploadUrl`, `eventSourceUrl`) épinglées à l'hôte JMAP validé à la création de compte, au callback OIDC et sur chaque transfert.
+- **E2 (P0, haute — OIDC)** : endpoints `authorization_endpoint` et `token_endpoint` épinglés au hostname de l'issuer configuré ; hôte client validé contre la liste blanche avant toute découverte ou échange de jeton.
+- **E3 (P1 — login CSRF)** : démarrage OIDC en **POST** uniquement (le GET répond 405) ; garde CSRF sur toute mutation `/api/*` (`Sec-Fetch-Site: same-origin`, `Origin` identique, ou corps `application/json`) ; frontend converti en POST formulaire même-origine.
+- **E4 (P1)** : échec fatal au démarrage si `OIDC_CLIENT_SECRET` est renseigné sans `OIDC_ISSUER` (un secret global ne peut plus partir vers un token_endpoint découvert dynamiquement).
+- **E5 (P1 — pixels de suivi)** : l'autorisation d'images distantes est réinitialisée à chaque changement de message dans le lecteur.
+- **E6 (P1 — robustesse HTTP)** : `http.MaxBytesReader` par route (64 Ko comptes/sécurité, 10 Mo API JMAP, 25 Mo upload), `ReadTimeout` 120 s, `http.TimeoutHandler` 60 s hors SSE, limiteurs de débit token-bucket en mémoire sur `oidc/start`, `oidc/discover` et création de compte ; `X-Forwarded-For`/`X-Forwarded-Proto` honorés uniquement depuis `TRUSTED_PROXY_CIDRS` (première adresse non trusted en partant de la droite).
+- **E7 (P2 — envoi)** : lecture des `methodResponses` (`error`, `notCreated`, non-création de la soumission) avec remontée de la vraie erreur serveur à l'utilisateur ; suppression du brouillon liée au succès de la soumission (`onSuccessDestroyEmail`) au lieu d'un `destroy` parallèle.
+- **E8 (P2 — rédaction)** : destinataires multiples via un tableau d'`EmailAddress` JMAP (`parseRecipients`, séparateurs `,`/`;`, forme `Nom <adresse>`) ; « Répondre à tous » reprend l'expéditeur + To et Cc du message original, hors identités de l'utilisateur.
+- **E9 (P2 — Sieve)** : l'éditeur visuel n'est autorisé que si `compile(parse(code)) === code` (`roundTripsIdentically`) ; sinon l'éditeur de code est forcé au chargement du script et à la bascule de mode — plus aucune perte silencieuse de règles (`not`, actions inconnues).
+
+### Transverse
+- Refus au démarrage des secrets d'exemple (`remplace_moi_…`, `changeme`, anciennes valeurs CI, etc.).
+- Actions GitHub épinglées par SHA de commit et `permissions: contents: read` au niveau du workflow ; secrets CI générés à la volée (plus de valeur fixe dans l'historique).
+- README corrigé : image `FROM scratch` (et non Distroless), Service Worker décrit comme relais réseau (pas de cache hors-ligne), documentation de `TRUSTED_PROXY_CIDRS`.
+
 ## [1.0.0] - 2026-12-01
 
 ### Version stable 1.0.0
