@@ -35,6 +35,26 @@ export interface EmailSummary {
   preview: string;
   keywords: Record<string, boolean>;
   mailboxIds: Record<string, boolean>;
+  to?: { name?: string; email: string }[];
+  cc?: { name?: string; email: string }[];
+}
+
+// E8 : les destinataires sont un tableau d'EmailAddress JMAP, pas une
+// simple chaîne — un seul destinataire tronquait les autres.
+export function parseRecipients(input: string): { name?: string; email: string }[] {
+  const out: { name?: string; email: string }[] = [];
+  for (const raw of input.split(/[,;]/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const angled = part.match(/^(.*)<\s*([^\s@]+@[^\s>]+)\s*>$/);
+    if (angled) {
+      const name = angled[1].trim().replace(/^"|"$/g, '');
+      out.push({ email: angled[2].trim(), ...(name ? { name } : {}) });
+    } else if (/^[^\s@]+@[^\s@]+$/.test(part)) {
+      out.push({ email: part });
+    }
+  }
+  return out;
 }
 
 const sessionCache = new Map<string, Record<string, unknown>>();
@@ -140,7 +160,7 @@ export async function fetchMailboxEmails(accountId: string, mailboxId: string): 
   const accId = await getPrimaryAccountId(accountId);
   const mailRes = await jmapCall(accountId, [
     ['Email/query', { accountId: accId, filter: { inMailbox: mailboxId }, sort: [{ property: 'receivedAt', isAscending: false }], limit: 50 }, 'q0'],
-    ['Email/get', { accountId: accId, '#ids': { resultOf: 'q0', name: 'Email/query', path: '/ids' }, properties: ['id', 'blobId', 'subject', 'from', 'receivedAt', 'preview', 'keywords', 'mailboxIds'] }, 'g0']
+    ['Email/get', { accountId: accId, '#ids': { resultOf: 'q0', name: 'Email/query', path: '/ids' }, properties: ['id', 'blobId', 'subject', 'from', 'to', 'cc', 'receivedAt', 'preview', 'keywords', 'mailboxIds'] }, 'g0']
   ]);
   return (mailRes.methodResponses[1][1].list ?? []) as EmailSummary[];
 }
@@ -171,7 +191,7 @@ export async function searchEmails(accountId: string, opts: EmailSearchOptions):
 
   const res = await jmapCall(accountId, [
     ['Email/query', { accountId: accId, filter, sort: [{ property: 'receivedAt', isAscending: false }], limit: opts.limit ?? 100 }, 'q0'],
-    ['Email/get', { accountId: accId, '#ids': { resultOf: 'q0', name: 'Email/query', path: '/ids' }, properties: ['id', 'blobId', 'subject', 'from', 'receivedAt', 'preview', 'keywords', 'mailboxIds'] }, 'g0']
+    ['Email/get', { accountId: accId, '#ids': { resultOf: 'q0', name: 'Email/query', path: '/ids' }, properties: ['id', 'blobId', 'subject', 'from', 'to', 'cc', 'receivedAt', 'preview', 'keywords', 'mailboxIds'] }, 'g0']
   ]);
   return (res.methodResponses[1][1].list ?? []) as EmailSummary[];
 }
@@ -179,7 +199,7 @@ export async function searchEmails(accountId: string, opts: EmailSearchOptions):
 export async function fetchEmailBody(accountId: string, emailId: string) {
   const accId = await getPrimaryAccountId(accountId);
   const res = await jmapCall(accountId, [
-    ['Email/get', { accountId: accId, ids: [emailId], properties: ['id', 'to', 'htmlBody', 'textBody', 'bodyValues', 'attachments'], fetchHTMLBodyValues: true, fetchTextBodyValues: true }, 'b0'],
+    ['Email/get', { accountId: accId, ids: [emailId], properties: ['id', 'to', 'cc', 'htmlBody', 'textBody', 'bodyValues', 'attachments'], fetchHTMLBodyValues: true, fetchTextBodyValues: true }, 'b0'],
     ['Email/set', { accountId: accId, update: { [emailId]: { 'keywords/$seen': true } } }, 'b1']
   ]);
   const msg = res.methodResponses[0][1].list[0];
@@ -190,6 +210,7 @@ export async function fetchEmailBody(accountId: string, emailId: string) {
     html: htmlPartId ? msg.bodyValues[htmlPartId]?.value : null,
     text: textPartId ? msg.bodyValues[textPartId]?.value : '',
     to: (msg.to ?? []) as { name?: string; email: string }[],
+    cc: (msg.cc ?? []) as { name?: string; email: string }[],
     attachments: (msg.attachments ?? []) as Attachment[]
   };
 }
@@ -220,7 +241,7 @@ export async function archiveEmail(accountId: string, emailId: string, currentMa
 function buildEmailPayload(
   draftsMailboxId: string,
   identity: { name?: string; email: string },
-  toEmail: string,
+  to: { name?: string; email: string }[],
   subject: string,
   textBody: string,
   attachments: Attachment[] = []
@@ -239,7 +260,7 @@ function buildEmailPayload(
   return {
     mailboxIds: { [draftsMailboxId]: true },
     from: [{ name: identity.name, email: identity.email }],
-    to: toEmail.trim() ? [{ email: toEmail.trim() }] : [],
+    to,
     subject,
     keywords: { $draft: true, $seen: true },
     bodyValues: hasInline
@@ -263,7 +284,7 @@ function buildEmailPayload(
 
 export async function saveDraftEmail(
   accountId: string,
-  opts: { draftId?: string | null; toEmail: string; subject: string; textBody: string; attachments?: Attachment[] }
+  opts: { draftId?: string | null; to: { name?: string; email: string }[]; subject: string; textBody: string; attachments?: Attachment[] }
 ): Promise<string | null> {
   const accId = await getPrimaryAccountId(accountId);
   const meta = await jmapCall(accountId, [
@@ -280,7 +301,7 @@ export async function saveDraftEmail(
     {
       accountId: accId,
       create: {
-        draft1: buildEmailPayload(drafts.id, identity, opts.toEmail, opts.subject, opts.textBody, opts.attachments ?? [])
+        draft1: buildEmailPayload(drafts.id, identity, opts.to, opts.subject, opts.textBody, opts.attachments ?? [])
       },
       ...(opts.draftId ? { destroy: [opts.draftId] } : {})
     },
@@ -291,7 +312,7 @@ export async function saveDraftEmail(
 
 export async function sendEmail(
   accountId: string,
-  toEmail: string,
+  to: { name?: string; email: string }[],
   subject: string,
   textBody: string,
   attachments: Attachment[] = [],
@@ -307,15 +328,14 @@ export async function sendEmail(
   const drafts = mailboxes.find((m) => m.role === 'drafts') ?? mailboxes[0];
   const sent = mailboxes.find((m) => m.role === 'sent');
 
-  await jmapCall(accountId, [
+  const res = await jmapCall(accountId, [
     [
       'Email/set',
       {
         accountId: accId,
         create: {
-          draft1: buildEmailPayload(drafts.id, identity, toEmail, subject, textBody, attachments)
-        },
-        ...(existingDraftId ? { destroy: [existingDraftId] } : {})
+          draft1: buildEmailPayload(drafts.id, identity, to, subject, textBody, attachments)
+        }
       },
       's0'
     ],
@@ -326,11 +346,37 @@ export async function sendEmail(
         create: { sub1: { identityId: identity.id, emailId: '#draft1' } },
         onSuccessUpdateEmail: {
           '#sub1': { [`mailboxIds/${drafts.id}`]: null, ...(sent ? { [`mailboxIds/${sent.id}`]: true } : {}), 'keywords/$draft': null }
-        }
+        },
+        // E7 : la suppression du brouillon est liée au succès de la soumission
+        // (onSuccessDestroyEmail) et non déclenchée en parallèle : si l'envoi
+        // échoue, le brouillon reste intact et l'erreur est remontée.
+        ...(existingDraftId ? { onSuccessDestroyEmail: { '#sub1': [existingDraftId] } } : {})
       },
       's1'
     ]
   ]);
+
+  // E7 : lire les methodResponses — ne pas présenter un envoi réussi si le
+  // serveur l'a refusé (error, notCreated, notDestroyed).
+  const responses: Array<[string, Record<string, any>, string]> = res.methodResponses ?? [];
+  if (responses.some((m) => m[0] === 'error')) {
+    const err = responses.find((m) => m[0] === 'error');
+    throw new Error(err?.[1]?.description || 'requête JMAP refusée par le serveur');
+  }
+  const emailSet = responses.find((m) => m[0] === 'Email/set')?.[1] ?? {};
+  if (emailSet.notCreated?.draft1) {
+    throw new Error(emailSet.notCreated.draft1?.description || 'création du brouillon refusée par le serveur');
+  }
+  if (!emailSet.created?.draft1?.id) {
+    throw new Error('brouillon non créé par le serveur');
+  }
+  const subSet = responses.find((m) => m[0] === 'EmailSubmission/set')?.[1] ?? {};
+  if (subSet.notCreated?.sub1) {
+    throw new Error(subSet.notCreated.sub1?.description || 'soumission refusée par le serveur');
+  }
+  if (!subSet.created?.sub1) {
+    throw new Error('soumission non confirmée par le serveur');
+  }
 }
 
 export async function bulkSetEmailKeyword(accountId: string, emailIds: string[], keyword: string, value: boolean) {

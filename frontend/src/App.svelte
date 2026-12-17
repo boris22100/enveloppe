@@ -7,7 +7,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { db, type CachedEmail } from './lib/db/cache';
   import {
-    archiveEmail, bulkArchiveEmails, bulkDestroyEmails, bulkMoveEmails, bulkSetEmailKeyword, createMailbox, deleteMailbox, destroyEmail, emptyMailboxes, fetchEmailBody, fetchMailboxes, fetchMailboxEmails, fetchQuota, getMailboxSubtreeIds, getPrimaryAccountId, markMailboxesAsRead, renameMailbox, ROLE_META, saveDraftEmail, setEmailKeyword, updateEmailMailbox,
+    archiveEmail, bulkArchiveEmails, bulkDestroyEmails, bulkMoveEmails, bulkSetEmailKeyword, createMailbox, deleteMailbox, destroyEmail, emptyMailboxes, fetchEmailBody, fetchMailboxes, fetchMailboxEmails, fetchQuota, getMailboxSubtreeIds, getPrimaryAccountId, markMailboxesAsRead, parseRecipients, renameMailbox, ROLE_META, saveDraftEmail, setEmailKeyword, updateEmailMailbox,
     searchEmails, sendEmail, uploadAttachment, type Account, type Attachment, type DiskQuota, type Mailbox
   } from './lib/jmap/client';
   import { enableWebPush } from './lib/jmap/push';
@@ -142,6 +142,8 @@
         blobId: e.blobId,
         subject: e.subject || '(Sans objet)',
         from: e.from || [],
+        to: e.to || [],
+        cc: e.cc || [],
         receivedAt: e.receivedAt || '',
         preview: e.preview || '',
         isUnread: !(e.keywords && e.keywords['$seen']),
@@ -281,7 +283,7 @@
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     const res = await offlineOutbox.flush(async (entry) => {
       const p = entry.payload;
-      await sendEmail(p.accountId, p.to, p.subject, p.text, p.files, p.draftId);
+      await sendEmail(p.accountId, parseRecipients(p.to), p.subject, p.text, p.files, p.draftId);
     });
     outboxCount = res.remaining;
     if (res.processed > 0) {
@@ -316,13 +318,15 @@
       return;
     }
     try {
-      await sendEmail(item.accountId, item.to, item.subject, item.text, item.files, item.draftId);
+      await sendEmail(item.accountId, parseRecipients(item.to), item.subject, item.text, item.files, item.draftId);
       mailboxes = await fetchMailboxes(item.accountId);
       showToast('Message envoyé.');
-    } catch {
+    } catch (err) {
       offlineOutbox.enqueue('send_email', item);
       outboxCount = offlineOutbox.list().length;
-      showToast('Réseau indisponible : message mis en file Outbox.');
+      // E7 : afficher la vraie raison du refus (notCreated, error…), pas un
+      // message générique qui laisse croire à un simple problème réseau.
+      showToast(err instanceof Error && err.message ? `Envoi refusé : ${err.message}` : 'Envoi impossible : message mis en file Outbox.');
     }
   }, UNDO_SEND_DELAY_MS);
 
@@ -426,6 +430,8 @@
       blobId: e.blobId,
       subject: e.subject,
       from: e.from ?? [],
+      to: e.to ?? [],
+      cc: e.cc ?? [],
       receivedAt: e.receivedAt,
       preview: e.preview,
       keywords: e.keywords ?? {},
@@ -513,8 +519,35 @@
   function startReply(all = false) {
     if (!selectedEmail) return;
     const sender = selectedEmail.from?.[0]?.email || '';
-    const others = all && activeAccount?.username ? activeAccount.username : '';
-    composeTo = [sender, others].filter(Boolean).join(', ');
+    // E8 : « Répondre à tous » reprend l'expéditeur + To et Cc du message
+    // original, en excluant les identités de l'utilisateur (sinon on
+    // s'adressait le mail à soi-même).
+    const mine = new Set(
+      [activeAccount?.username, activeAccount?.label]
+        .filter((v): v is string => Boolean(v))
+        .map((v) => v.trim().toLowerCase())
+    );
+    const isMine = (addr?: string) => {
+      const email = (addr || '').trim().toLowerCase();
+      if (!email) return false;
+      if (mine.has(email)) return true;
+      for (const m of mine) {
+        if (m.includes('@') && email.includes('@') && email === m) return true;
+      }
+      return false;
+    };
+    const everyone: string[] = [];
+    const push = (addr?: string) => {
+      const email = (addr || '').trim();
+      if (!email || isMine(email) || everyone.some((e) => e.toLowerCase() === email.toLowerCase())) return;
+      everyone.push(email);
+    };
+    push(sender);
+    if (all) {
+      for (const a of selectedEmail.to ?? []) push(a.email);
+      for (const a of selectedEmail.cc ?? []) push(a.email);
+    }
+    composeTo = everyone.join(', ');
     const baseSubj = selectedEmail.subject || '(Sans objet)';
     composeSubject = /^re:/i.test(baseSubj) ? baseSubj : 'Re: ' + baseSubj;
     composeText = formatQuotedBody();
@@ -782,7 +815,7 @@
         draftStatus = 'Enregistrement...';
         const savedId = await saveDraftEmail(acc, {
           draftId: composeDraftId,
-          toEmail: to,
+          to: parseRecipients(to),
           subject: subj,
           textBody: body,
           attachments: files

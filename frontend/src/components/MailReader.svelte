@@ -50,6 +50,13 @@
   } = $props();
 
   let allowImages = $state(false);
+  // E5 : réinitialiser l'autorisation d'images distantes à chaque changement
+  // de message — sinon un pixel de suivi autorisé dans un mail le reste pour
+  // tous les mails suivants.
+  $effect(() => {
+    void selectedMessageId;
+    allowImages = false;
+  });
   let previewAtt = $state<Attachment | null>(null);
   let previewText = $state<string>('');
   let previewLoading = $state(false);

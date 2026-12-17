@@ -20,6 +20,7 @@
     compileSieveScript,
     createEmptyRule,
     parseSieveToVisual,
+    roundTripsIdentically,
     SIEVE_TEMPLATES,
     type SieveActionType,
     type SieveRule,
@@ -77,6 +78,13 @@
     hasAdvancedCode = parsed.hasAdvancedCode;
   }
 
+  // E9 : l'éditeur visuel efface silencieusement ce qu'il ne reconnaît pas.
+  // On ne l'autorise que si compile(parse(code)) === code, sinon on force
+  // l'éditeur de code pour ne perdre aucune règle.
+  function canEditVisually(code: string): boolean {
+    return roundTripsIdentically(code);
+  }
+
   function syncVisualToCode() {
     rawCode = compileSieveScript(rules, vacation);
     hasAdvancedCode = false;
@@ -90,6 +98,11 @@
       }
       mode = 'code';
     } else {
+      if (!canEditVisually(rawCode)) {
+        hasAdvancedCode = true;
+        notify('err', "Ce script contient des règles non reconnues par l'éditeur visuel : édition en mode code uniquement pour éviter toute perte.");
+        return;
+      }
       applyCodeToVisual(rawCode);
       mode = 'visual';
     }
@@ -104,6 +117,12 @@
       const text = await fetchSieveScriptContent(accountId, jmapAccountId, script.blobId);
       rawCode = text;
       applyCodeToVisual(text);
+      // E9 : si le script ne round-trip pas à l'identique, forcer l'éditeur
+      // de code au chargement plutôt que d'afficher des règles tronquées.
+      if (!canEditVisually(text)) {
+        hasAdvancedCode = true;
+        mode = 'code';
+      }
     } catch (err: unknown) {
       notify('err', errorMessage(err));
     }

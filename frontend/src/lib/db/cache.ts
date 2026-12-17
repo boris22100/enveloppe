@@ -8,6 +8,8 @@ export interface CachedEmail {
   blobId?: string;
   subject: string;
   from: { name?: string; email: string }[];
+  to?: { name?: string; email: string }[];
+  cc?: { name?: string; email: string }[];
   receivedAt: string;
   preview: string;
   isUnread: boolean;
