@@ -28,7 +28,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.26"
+          go-version: "1.26.12"
 
       - name: Prepare embedded static placeholder
         run: |
@@ -62,7 +62,7 @@ jobs:
       - name: Set up Go (for A11y server audit)
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.26"
+          go-version: "1.26.12"
 
       - name: Install dependencies, typecheck, and run Vitest
         working-directory: frontend
@@ -93,6 +93,7 @@ jobs:
           APP_VERSION="${{ steps.ver.outputs.version }}" go build -ldflags="-X main.appVersion=${{ steps.ver.outputs.version }}" -o /tmp/jmap-pwa-audit .
 
           SESSION_SECRET="ci-$(openssl rand -hex 32)" \
+          ALLOWED_JMAP_SERVERS="mail.example.org" \
           PORT="8080" \
           /tmp/jmap-pwa-audit >/tmp/jmap-pwa-audit.log 2>&1 &
           SERVER_PID=$!
@@ -152,7 +153,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.26"
+          go-version: "1.26.12"
 
       - name: Build frontend & Go BFF binary
         run: |
@@ -164,7 +165,7 @@ jobs:
       - name: Install Playwright Chromium & run E2E suite
         working-directory: frontend
         run: |
-          SESSION_SECRET="ci-$(openssl rand -hex 32)" PORT="8080" /tmp/jmap-pwa-e2e >/tmp/jmap-pwa-e2e.log 2>&1 &
+          SESSION_SECRET="ci-$(openssl rand -hex 32)" ALLOWED_JMAP_SERVERS="mail.example.org" PORT="8080" /tmp/jmap-pwa-e2e >/tmp/jmap-pwa-e2e.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true; rm -f /tmp/jmap-pwa-e2e /tmp/jmap-pwa-e2e.log' EXIT
           for i in $(seq 1 40); do
