@@ -3,6 +3,7 @@ package jmap
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -34,7 +35,6 @@ type Proxy struct {
 	client         *http.Client
 	sseClient      *http.Client
 	allowedServers map[string]bool
-	allowAll       bool
 	oidcIssuer     string
 	vault          *crypto.Vault
 	clientSecret   string
@@ -42,19 +42,27 @@ type Proxy struct {
 	refreshedCache map[string]cachedRefresh
 }
 
-func NewProxy(allowedCSV, oidcIssuer string, vault *crypto.Vault, clientSecret string) *Proxy {
+// NewProxy construit le proxy. La liste blanche ALLOWED_JMAP_SERVERS est
+// obligatoire (E1) : "" et "*" sont refusés, chaque serveur doit être déclaré
+// explicitement. oidcIssuer peut rester vide (découverte sur les hôtes de la
+// liste blanche uniquement).
+func NewProxy(allowedCSV, oidcIssuer string, vault *crypto.Vault, clientSecret string) (*Proxy, error) {
 	p := &Proxy{
 		allowedServers: make(map[string]bool),
 		vault:          vault,
 		clientSecret:   clientSecret,
 		refreshedCache: make(map[string]cachedRefresh),
 	}
-	if strings.TrimSpace(allowedCSV) == "" || strings.TrimSpace(allowedCSV) == "*" {
-		p.allowAll = true
-	} else {
-		for _, host := range strings.Split(allowedCSV, ",") {
-			p.allowedServers[strings.ToLower(strings.TrimSpace(host))] = true
+	csv := strings.TrimSpace(allowedCSV)
+	if csv == "" || csv == "*" {
+		return nil, errors.New("ALLOWED_JMAP_SERVERS doit être une liste explicite de serveurs (ex. mail.mondomaine.fr) — vide et * ne sont plus acceptés")
+	}
+	for _, host := range strings.Split(csv, ",") {
+		host = strings.ToLower(strings.TrimSpace(host))
+		if host == "" || host == "*" {
+			return nil, errors.New("ALLOWED_JMAP_SERVERS contient une entrée invalide")
 		}
+		p.allowedServers[host] = true
 	}
 	if iss := strings.TrimSpace(oidcIssuer); iss != "" {
 		p.oidcIssuer = p.NormalizeHost(iss)
@@ -78,9 +86,79 @@ func NewProxy(allowedCSV, oidcIssuer string, vault *crypto.Vault, clientSecret s
 		return nil
 	}
 
-	p.client = &http.Client{Timeout: 30 * time.Second, CheckRedirect: redirectFn}
-	p.sseClient = &http.Client{Timeout: 0, CheckRedirect: redirectFn}
-	return p
+	p.client = newHTTPClient(30*time.Second, redirectFn)
+	p.sseClient = newHTTPClient(0, redirectFn)
+	return p, nil
+}
+
+// newHTTPClient construit un client dont le dialer vérifie l'IP résolue
+// (anti-SSRF / anti-DNS-rebinding, E1) via net.Dialer.Control.
+func newHTTPClient(timeout time.Duration, redirectFn func(req *http.Request, via []*http.Request) error) *http.Client {
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   safeControl(),
+	}
+	transport := &http.Transport{
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       90 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		Proxy:                 nil, // jamais de proxy sortant : les URLs sont validées par allowlist
+	}
+	return &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: redirectFn}
+}
+
+// IsOIDCIssuerConfigured indique si un issuer OIDC est fixé en configuration (E2/E4).
+func (p *Proxy) IsOIDCIssuerConfigured() bool { return p.oidcIssuer != "" }
+
+// OIDCIssuerHost retourne le nom d'hôte de l'issuer configuré, ou "".
+func (p *Proxy) OIDCIssuerHost() string {
+	if p.oidcIssuer == "" {
+		return ""
+	}
+	if u, err := url.Parse(p.oidcIssuer); err == nil {
+		return strings.ToLower(u.Hostname())
+	}
+	return ""
+}
+
+// PinSessionURLs impose que toutes les URLs de session d'un compte restent sur
+// l'hôte JMAP validé du compte (E1) : un serveur malveillant ne peut pas
+// rediriger les jetons ou les blobs vers un autre hôte.
+func (p *Proxy) PinSessionURLs(acc *crypto.Account) error {
+	base := strings.ToLower(hostnameOf(p.NormalizeHost(acc.Host)))
+	if base == "" {
+		return errors.New("hôte JMAP du compte vide")
+	}
+	for name, raw := range map[string]string{
+		"apiUrl":         acc.APIUrl,
+		"downloadUrl":    acc.DownloadUrl,
+		"uploadUrl":      acc.UploadUrl,
+		"eventSourceUrl": acc.EventSourceUrl,
+	} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			return fmt.Errorf("URL de session %s invalide", name)
+		}
+		if strings.ToLower(u.Hostname()) != base {
+			return fmt.Errorf("URL de session %s hors de l'hôte JMAP autorisé", name)
+		}
+	}
+	return nil
+}
+
+func hostnameOf(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 func (p *Proxy) IsSafeExternalURL(rawURL string) bool {
@@ -93,14 +171,12 @@ func (p *Proxy) IsSafeExternalURL(rawURL string) bool {
 		return false
 	}
 	if ip := net.ParseIP(hostname); ip != nil {
-		if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsPrivate() {
-			return false
-		}
-		if ip4 := ip.To4(); ip4 != nil && ip4.IsPrivate() {
+		if isForbiddenIP(ip) {
 			return false
 		}
 	}
-	if !p.allowAll && !p.allowedServers[hostname] {
+	// E1 : plus de mode "tout autoriser" — liste blanche explicite uniquement.
+	if !p.allowedServers[hostname] {
 		return false
 	}
 	return true
@@ -189,10 +265,21 @@ func (p *Proxy) DiscoverWithAccount(w http.ResponseWriter, r *http.Request, acc 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&session); err != nil {
 		return nil, err
 	}
+	// E1 : les URLs renvoyées par le serveur doivent rester sur l'hôte validé
+	probe := *acc
+	probe.APIUrl, probe.DownloadUrl, probe.UploadUrl, probe.EventSourceUrl =
+		session.APIUrl, session.DownloadUrl, session.UploadUrl, session.EventSourceUrl
+	if err := p.PinSessionURLs(&probe); err != nil {
+		return nil, err
+	}
 	return &session, nil
 }
 
 func (p *Proxy) ForwardAPI(w http.ResponseWriter, r *http.Request, acc crypto.Account) {
+	if err := p.PinSessionURLs(&acc); err != nil {
+		http.Error(w, "endpoint JMAP non autorisé", http.StatusBadGateway)
+		return
+	}
 	if !p.IsSafeExternalURL(acc.APIUrl) {
 		http.Error(w, "endpoint JMAP non autorisé", http.StatusBadGateway)
 		return
@@ -221,6 +308,10 @@ func (p *Proxy) ForwardAPI(w http.ResponseWriter, r *http.Request, acc crypto.Ac
 
 func (p *Proxy) ForwardUpload(w http.ResponseWriter, r *http.Request, acc crypto.Account, jmapAccountId string) {
 	target := strings.ReplaceAll(acc.UploadUrl, "{accountId}", url.PathEscape(jmapAccountId))
+	if err := p.PinSessionURLs(&acc); err != nil {
+		http.Error(w, "endpoint upload hors de l'hôte JMAP autorisé", http.StatusBadGateway)
+		return
+	}
 	if !p.IsSafeExternalURL(target) {
 		http.Error(w, "endpoint upload non autorisé", http.StatusBadGateway)
 		return
@@ -256,6 +347,10 @@ func (p *Proxy) ForwardDownload(w http.ResponseWriter, r *http.Request, acc cryp
 	target = strings.ReplaceAll(target, "{name}", url.PathEscape(name))
 	target = strings.ReplaceAll(target, "{type}", url.PathEscape(mimeType))
 
+	if err := p.PinSessionURLs(&acc); err != nil {
+		http.Error(w, "endpoint download hors de l'hôte JMAP autorisé", http.StatusBadGateway)
+		return
+	}
 	if !p.IsSafeExternalURL(target) {
 		http.Error(w, "endpoint download non autorisé", http.StatusBadGateway)
 		return
@@ -293,6 +388,10 @@ func (p *Proxy) ForwardEvents(w http.ResponseWriter, r *http.Request, acc crypto
 	target = strings.ReplaceAll(target, "{closeafter}", "no")
 	target = strings.ReplaceAll(target, "{ping}", "30")
 
+	if err := p.PinSessionURLs(&acc); err != nil {
+		http.Error(w, "endpoint SSE hors de l'hôte JMAP autorisé", http.StatusBadGateway)
+		return
+	}
 	if !p.IsSafeExternalURL(target) {
 		http.Error(w, "endpoint SSE non autorisé", http.StatusBadGateway)
 		return
@@ -336,6 +435,10 @@ func (p *Proxy) ForwardEvents(w http.ResponseWriter, r *http.Request, acc crypto
 
 func (p *Proxy) ForwardStalwartAPI(w http.ResponseWriter, r *http.Request, acc crypto.Account, targetPath string) {
 	target := strings.TrimRight(acc.Host, "/") + targetPath
+	if err := p.PinSessionURLs(&acc); err != nil {
+		http.Error(w, "endpoint API Stalwart hors de l'hôte JMAP autorisé", http.StatusBadGateway)
+		return
+	}
 	if !p.IsSafeExternalURL(target) {
 		http.Error(w, "API Stalwart non autorisée", http.StatusBadGateway)
 		return

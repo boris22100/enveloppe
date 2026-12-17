@@ -11,6 +11,14 @@ import (
 	"jmap-pwa/internal/crypto"
 )
 
+// Plafonds de taille de corps par route (E6).
+const (
+	maxBodyAccounts  = 64 << 10  // 64 Ko
+	maxBodyJMAPAPI   = 10 << 20  // 10 Mo
+	maxBodyUpload    = 25 << 20  // 25 Mo
+	maxBodySecurity  = 64 << 10  // 64 Ko
+)
+
 func (s *Server) findAccount(r *http.Request, id string) (crypto.Account, bool) {
 	accounts, _ := s.vault.Load(r)
 	for _, a := range accounts {
@@ -46,6 +54,12 @@ func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
+	// E6 : plafond de taille + limite de débit (création = probe sortant).
+	if !s.limiterAccounts.allow(clientIP(r, s.trustedProxies).String()) {
+		http.Error(w, "trop de requêtes", http.StatusTooManyRequests)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyAccounts)
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		http.Error(w, "JSON invalide", http.StatusBadRequest)
 		return
@@ -70,6 +84,12 @@ func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 		DownloadUrl:    session.DownloadUrl,
 		UploadUrl:      session.UploadUrl,
 		EventSourceUrl: session.EventSourceUrl,
+	}
+	// E1 : les URLs de session restent épinglées à l'hôte JMAP validé —
+	// un serveur malveillant ne peut pas rediriger les requêtes ailleurs.
+	if err := s.proxy.PinSessionURLs(&newAcc); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
 	}
 	accounts = append(accounts, newAcc)
 	if err := s.vault.Save(w, accounts); err != nil {
@@ -114,6 +134,7 @@ func (s *Server) handleJMAPAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "compte introuvable", http.StatusNotFound)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyJMAPAPI)
 	s.proxy.ForwardAPI(w, r, acc)
 }
 
@@ -123,6 +144,7 @@ func (s *Server) handleJMAPUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "compte introuvable", http.StatusNotFound)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyUpload)
 	s.proxy.ForwardUpload(w, r, acc, r.PathValue("accountId"))
 }
 
@@ -154,6 +176,7 @@ func (s *Server) handleSecurityPassword(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "compte introuvable", http.StatusNotFound)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySecurity)
 	s.proxy.ForwardStalwartAPI(w, r, acc, "/api/account/password")
 }
 
@@ -163,6 +186,7 @@ func (s *Server) handleSecurityAppPasswords(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "compte introuvable", http.StatusNotFound)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySecurity)
 	s.proxy.ForwardStalwartAPI(w, r, acc, "/api/account/auth")
 }
 
