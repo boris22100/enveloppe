@@ -8,7 +8,7 @@
   import { filterTasksByStatus, toggleTaskProgressValue } from '../lib/threadHelpers';
   import { CALENDAR_VIEW_STORAGE_KEY, loadCalendarView, saveCalendarView, type CalendarViewMode } from '../lib/calendarViewStorage';
   import { computeDropReschedule, DAY_HOURS, filterEventsForHalfHour, filterEventsForHour, HALF_HOUR_SLOTS, normalizeSlotTime } from '../lib/calendarGrid';
-  import { jmapCall, sendEmail, uploadAttachment } from '../lib/jmap/client';
+  import { jmapCall, parseRecipients, sendEmail, uploadAttachment } from '../lib/jmap/client';
   import { buildIcsInvitation, createIcsFile } from '../lib/ics';
   import {
     createEvent,
@@ -562,7 +562,7 @@ interface ContactEntry { name: string; email: string; }
 
     await sendEmail(
       accountId,
-      recipients.join(', '),
+      parseRecipients(recipients.join(', ')),
       `Invitation : ${evTitle || 'Événement'}`,
       textBody,
       [uploadedAtt]
@@ -624,7 +624,7 @@ interface ContactEntry { name: string; email: string; }
 
     await sendEmail(
       accountId,
-      recipients.join(', '),
+      parseRecipients(recipients.join(', ')),
       `Modification : ${evTitle}`,
       updateBody,
       [uploadedAtt]
@@ -684,7 +684,7 @@ interface ContactEntry { name: string; email: string; }
 
     await sendEmail(
       accountId,
-      recipients.join(', '),
+      parseRecipients(recipients.join(', ')),
       `Annulation : ${evTitle}`,
       cancelBody,
       [uploadedAtt]

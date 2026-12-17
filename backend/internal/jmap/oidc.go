@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -86,6 +87,15 @@ func (p *Proxy) DiscoverOIDC(rawHost string) (*OIDCConfig, error) {
 	}
 	if !p.validateOIDCEndpoint(cfg.AuthorizationEndpoint) || !p.validateOIDCEndpoint(cfg.TokenEndpoint) {
 		return nil, errors.New("endpoints OIDC invalides ou non sécurisés")
+	}
+	// E2 : les jetons ne partent jamais vers un hôte autre que l'issuer.
+	// Un discovery hostile ne peut pas rediriger le code/refresh vers lui-même.
+	issuerHost := strings.ToLower(hostnameOf(issuerBase))
+	for name, ep := range map[string]string{"authorization": cfg.AuthorizationEndpoint, "token": cfg.TokenEndpoint} {
+		u, err := url.Parse(ep)
+		if err != nil || strings.ToLower(u.Hostname()) != issuerHost {
+			return nil, fmt.Errorf("endpoint OIDC %s hors de l'issuer déclaré", name)
+		}
 	}
 	return &cfg, nil
 }

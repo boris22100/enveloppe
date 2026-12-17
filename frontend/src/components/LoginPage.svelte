@@ -47,13 +47,19 @@
     return () => clearTimeout(timer);
   });
 
+  // E3 : le démarrage OIDC est une mutation côté BFF — passer par un POST
+  // même-origine (et non un simple lien GET) pour éviter le login CSRF.
   function startOidc() {
     const params = new URLSearchParams({
       host: host.trim(),
       label: label.trim(),
       color
     });
-    window.location.href = '/api/auth/oidc/start?' + params.toString();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/auth/oidc/start?' + params.toString();
+    document.body.appendChild(form);
+    form.submit();
   }
 
   async function submit(e: Event) {

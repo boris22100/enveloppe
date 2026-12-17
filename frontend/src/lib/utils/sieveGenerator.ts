@@ -265,6 +265,16 @@ export function parseSieveToVisual(code: string): {
   return { rules, vacation, hasAdvancedCode };
 }
 
+// E9 : l'éditeur visuel ne doit être utilisé que si la régénération du
+// script depuis les règles reconnues redonne exactement le script d'origine.
+// Sinon le round-trip perd des informations (conditions « not », actions ou
+// tests inconnus) — il faut alors forcer l'éditeur de code.
+export function roundTripsIdentically(code: string): boolean {
+  const parsed = parseSieveToVisual(code);
+  if (parsed.hasAdvancedCode) return false;
+  return compileSieveScript(parsed.rules, parsed.vacation).trim() === code.trim();
+}
+
 export function highlightSieveCode(code: string): string {
   const esc = code
     .replace(/&/g, '&amp;')

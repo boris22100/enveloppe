@@ -458,7 +458,7 @@ export async function sendIcsReplyEmail(
   } as const;
   await sendEmail(
     accountId,
-    inv.organizerEmail,
+    [{ email: inv.organizerEmail }],
     `Réponse (${labelMap[response]}) : ${inv.title}`,
     `Réponse à l'invitation "${inv.title}" : ${labelMap[response]}.`,
     [uploaded]
