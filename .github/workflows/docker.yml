@@ -68,7 +68,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci --prefer-offline || npm install
-          npx --yes svelte-check --tsconfig ./tsconfig.json
+          npx --no-install svelte-check --tsconfig ./tsconfig.json
           npm run check
           npm test
 
