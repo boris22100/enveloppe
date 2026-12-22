@@ -3,6 +3,17 @@
 Toutes les évolutions notables d'**Enveloppe** sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet suit le [Gestionnaire sémantique de versions](https://semver.org/lang/fr/).
 
+## [1.1.1] - 2026-12-22
+
+### Sécurité & Toolchain
+- **Montée en Go 1.27.5** (`backend/go.mod`, épinglage `golang:1.27.5-alpine` dans `Dockerfile` et workflows CI `.github/workflows/docker.yml`) corrigeant les vulnérabilités stdlib remontées par `govulncheck` (`GO-2026-7037` à `7052`).
+- **CI TypeScript 7 / Svelte** : ajout de `@sveltejs/ts-content-mapper` et `svelte-check` en `devDependencies`, déclaration de `contentMappers` + `src/**/*.svelte` dans `frontend/tsconfig.json`, et passage de `tsc --noEmit --runExternalCode`.
+- **Docker Compose** : liaison du port par défaut sur `127.0.0.1:8089:8080`.
+
+### Observabilité & Diagnostic OIDC
+- **Logs structurés (`log/slog`)** pilotés par `LOG_LEVEL` (`debug|info|warn|error`, défaut `info`) et `LOG_FORMAT` (`text|json`, défaut `text`).
+- **Diagnostic Authentik → Stalwart en mode `debug`** : journalisation de la découverte OIDC, de la réponse d'erreur exacte du fournisseur sur `/token`, des claims JWT non sensibles (`iss`, `aud`, `scope`, `email`, `exp`) et de l'en-tête `WWW-Authenticate` + corps d'erreur renvoyé par Stalwart sur `/.well-known/jmap`, sans jamais journaliser de secrets ni de jetons.
+
 ## [1.1.0] - 2026-12-17
 
 ### Audit de sécurité complet (P0/P1/P2)

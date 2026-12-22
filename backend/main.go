@@ -3,7 +3,7 @@ package main
 import (
 	"embed"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -17,10 +17,8 @@ import (
 //go:embed all:static
 var staticFS embed.FS
 
-var appVersion = "1.1.0"
+var appVersion = "1.1.1"
 
-// exampleSecrets : valeurs d'exemple documentées qui ne doivent jamais
-// protéger un coffre en production (item transverse 4 de l'audit).
 var exampleSecrets = []string{
 	"remplace_moi_par_une_chaine_aleatoire_longue",
 	"remplacez_moi_par_une_chaine_aleatoire_longue",
@@ -41,6 +39,32 @@ func resolveVersion() string {
 	return appVersion
 }
 
+func parseLogLevel(raw string) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
+func setupLogger() slog.Level {
+	lvl := parseLogLevel(os.Getenv("LOG_LEVEL"))
+	opts := &slog.HandlerOptions{Level: lvl}
+	var h slog.Handler
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("LOG_FORMAT")), "json") {
+		h = slog.NewJSONHandler(os.Stderr, opts)
+	} else {
+		h = slog.NewTextHandler(os.Stderr, opts)
+	}
+	slog.SetDefault(slog.New(h))
+	return lvl
+}
+
 func isExampleSecret(value string) bool {
 	v := strings.ToLower(strings.TrimSpace(value))
 	if v == "" {
@@ -56,39 +80,43 @@ func isExampleSecret(value string) bool {
 
 func rejectExampleSecret(name, value string) {
 	if isExampleSecret(value) {
-		log.Fatalf("%s : la valeur d'exemple est refusée au démarrage, générez un secret unique (ex. `openssl rand -hex 32`)", name)
+		slog.Error("Valeur d'exemple refusée au démarrage, générez un secret unique (ex. openssl rand -hex 32)", "env", name)
+		os.Exit(1)
 	}
 }
 
 func main() {
+	logLevel := setupLogger()
+
 	secret := os.Getenv("SESSION_SECRET")
 	if len(secret) < 16 {
-		log.Fatal("SESSION_SECRET doit contenir au moins 16 caractères")
+		slog.Error("SESSION_SECRET doit contenir au moins 16 caractères")
+		os.Exit(1)
 	}
 	rejectExampleSecret("SESSION_SECRET", secret)
-	publicAppURL := os.Getenv("PUBLIC_APP_URL")
+	publicAppURL := strings.TrimSpace(os.Getenv("PUBLIC_APP_URL"))
 	secureCookie := strings.HasPrefix(publicAppURL, "https://") || publicAppURL == ""
 	oidcClientSecret := strings.TrimSpace(os.Getenv("OIDC_CLIENT_SECRET"))
 	rejectExampleSecret("OIDC_CLIENT_SECRET", oidcClientSecret)
 	oidcIssuer := strings.TrimSpace(os.Getenv("OIDC_ISSUER"))
-	// E4 : un secret client global ne doit jamais partir vers un issuer
-	// découvert dynamiquement depuis un hôte choisi par l'utilisateur.
 	if oidcClientSecret != "" && oidcIssuer == "" {
-		log.Fatal("OIDC_CLIENT_SECRET est renseigné sans OIDC_ISSUER : fixez OIDC_ISSUER pour épingler le token_endpoint, ou retirez le secret")
+		slog.Error("OIDC_CLIENT_SECRET est renseigné sans OIDC_ISSUER : fixez OIDC_ISSUER pour épingler le token_endpoint, ou retirez le secret")
+		os.Exit(1)
 	}
 
 	vault, err := crypto.NewVault(secret, secureCookie)
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Erreur initialisation vault", "err", err)
+		os.Exit(1)
 	}
-	proxy, err := jmap.NewProxy(os.Getenv("ALLOWED_JMAP_SERVERS"), oidcIssuer, vault, oidcClientSecret)
+	allowedServers := os.Getenv("ALLOWED_JMAP_SERVERS")
+	proxy, err := jmap.NewProxy(allowedServers, oidcIssuer, vault, oidcClientSecret)
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Erreur initialisation proxy JMAP", "err", err)
+		os.Exit(1)
 	}
 	subFS, _ := fs.Sub(staticFS, "static")
 
-	// E6 : X-Forwarded-For / X-Forwarded-Proto ne sont honorés que pour les
-	// connexions venant de ces CIDR (reverse proxy de confiance déclaré).
 	trustedProxies := httpapi.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"))
 
 	handler := httpapi.NewHandler(httpapi.Config{
@@ -108,14 +136,29 @@ func main() {
 	if !strings.HasPrefix(addr, ":") {
 		addr = ":" + addr
 	}
-	log.Printf("Enveloppe BFF démarré sur %s", addr)
+
+	slog.Info("Enveloppe BFF démarré",
+		"version", resolveVersion(),
+		"addr", addr,
+		"log_level", logLevel.String(),
+		"public_app_url", publicAppURL,
+		"allowed_jmap_servers", allowedServers,
+		"oidc_issuer", oidcIssuer,
+		"oidc_client_id", strings.TrimSpace(os.Getenv("OIDC_CLIENT_ID")),
+		"oidc_use_cimd", strings.EqualFold(strings.TrimSpace(os.Getenv("OIDC_USE_CIMD")), "true"),
+		"oidc_has_client_secret", oidcClientSecret != "",
+		"trusted_proxy_cidrs", strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")),
+	)
+
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       120 * time.Second, // E6 : corps plafonné par MaxBytesReader par route
+		ReadTimeout:       120 * time.Second,
 		IdleTimeout:       120 * time.Second,
-		// WriteTimeout volontairement non fixé : il couperait les flux SSE /events.
 	}
-	log.Fatal(srv.ListenAndServe())
+	if err := srv.ListenAndServe(); err != nil {
+		slog.Error("Arrêt serveur HTTP", "err", err)
+		os.Exit(1)
+	}
 }

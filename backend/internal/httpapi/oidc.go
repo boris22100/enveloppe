@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,10 +15,6 @@ import (
 	"jmap-pwa/internal/jmap"
 )
 
-// resolveProto détermine le schéma de la requête. X-Forwarded-Proto n'est
-// honoré que si la connexion TCP vient d'un proxy de confiance (E6) — un
-// client direct ne peut pas se déclarer « https » ni forger une URL de
-// redirection valide.
 func (s *Server) resolveProto(r *http.Request) string {
 	if r.TLS != nil {
 		return "https"
@@ -96,19 +93,20 @@ func (s *Server) handleOAuthClientJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOIDCDiscover(w http.ResponseWriter, r *http.Request) {
-	// E6 : limite de débit — la découverte déclenche une requête sortante.
 	if !s.limiterDiscover.allow(clientIP(r, s.trustedProxies).String()) {
+		slog.Warn("OIDC discover rate-limited", "ip", clientIP(r, s.trustedProxies).String())
 		WriteJSON(w, http.StatusTooManyRequests, map[string]any{"supported": false, "error": "trop de requêtes"})
 		return
 	}
 	host := r.URL.Query().Get("host")
-	// E2 : refuse dès la découverte les hôtes hors liste blanche.
 	if !s.proxy.IsHostAllowed(s.proxy.NormalizeHost(host)) {
+		slog.Debug("OIDC discover refusée : hôte hors liste blanche", "host", host)
 		WriteJSON(w, http.StatusOK, map[string]any{"supported": false})
 		return
 	}
 	cfg, err := s.proxy.DiscoverOIDC(host)
 	if err != nil {
+		slog.Debug("OIDC discover échouée", "host", host, "err", err)
 		WriteJSON(w, http.StatusOK, map[string]any{"supported": false})
 		return
 	}
@@ -120,8 +118,8 @@ func (s *Server) handleOIDCDiscover(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOIDCStart(w http.ResponseWriter, r *http.Request) {
-	// E6 : limite de débit par IP — anti-énumération et anti-abus SSRF.
 	if !s.limiterOIDCStart.allow(clientIP(r, s.trustedProxies).String()) {
+		slog.Warn("OIDC start rate-limited", "ip", clientIP(r, s.trustedProxies).String())
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("trop de tentatives, réessayez plus tard"), http.StatusFound)
 		return
 	}
@@ -132,15 +130,15 @@ func (s *Server) handleOIDCStart(w http.ResponseWriter, r *http.Request) {
 		color = "#48B17F"
 	}
 
-	// E2 : l'hôte du client ne peut jamais étendre la liste blanche.
-	// Quand un issuer est fixé en configuration, DiscoverOIDC l'impose.
 	if !s.proxy.IsHostAllowed(host) {
+		slog.Warn("OIDC start refusé : serveur non autorisé", "host", host)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("serveur non autorisé"), http.StatusFound)
 		return
 	}
 
 	cfg, err := s.proxy.DiscoverOIDC(host)
 	if err != nil {
+		slog.Warn("OIDC start échec discovery", "host", host, "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
 	}
@@ -185,6 +183,7 @@ func (s *Server) handleOIDCStart(w http.ResponseWriter, r *http.Request) {
 	})
 
 	authURL := jmap.BuildOIDCAuthURL(cfg, clientID, redirectURI, state, challenge)
+	slog.Info("Flux OIDC démarré", "jmap_host", host, "issuer", cfg.Issuer, "client_id", clientID, "redirect_uri", redirectURI)
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
@@ -204,17 +203,20 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		if desc == "" {
 			desc = errParam
 		}
+		slog.Warn("OIDC callback erreur fournisseur", "error", errParam, "error_description", desc)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape(desc), http.StatusFound)
 		return
 	}
 
 	c, err := r.Cookie(oidcTxCookie)
 	if err != nil {
+		slog.Warn("OIDC callback échoué : cookie transaction absent ou expiré", "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("session OIDC expirée"), http.StatusFound)
 		return
 	}
 	var tx oidcTransaction
 	if err := s.vault.OpenJSON(c.Value, &tx); err != nil {
+		slog.Warn("OIDC callback échoué : cookie transaction invalide", "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("transaction OIDC invalide"), http.StatusFound)
 		return
 	}
@@ -222,12 +224,14 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
 	code := r.URL.Query().Get("code")
 	if tx.State == "" || tx.State != state || code == "" {
+		slog.Warn("OIDC callback échoué : state invalide ou code manquant", "has_code", code != "", "state_match", tx.State != "" && tx.State == state)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("vérification state OIDC échouée"), http.StatusFound)
 		return
 	}
 
 	tok, err := s.proxy.ExchangeCode(tx.TokenEndpoint, tx.ClientID, s.oidcClientSecret, code, tx.RedirectURI, tx.Verifier)
 	if err != nil {
+		slog.Warn("OIDC callback échec ExchangeCode", "token_endpoint", tx.TokenEndpoint, "client_id", tx.ClientID, "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
 	}
@@ -255,6 +259,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	session, err := s.proxy.DiscoverWithAccount(nil, nil, &newAcc)
 	if err != nil {
+		slog.Warn("OIDC callback échec JMAP discovery avec le jeton obtenu", "jmap_host", newAcc.Host, "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
 	}
@@ -275,9 +280,8 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	newAcc.UploadUrl = session.UploadUrl
 	newAcc.EventSourceUrl = session.EventSourceUrl
 
-	// E1 : les URLs de session restent épinglées à l'hôte JMAP validé —
-	// un issuer malveillant ne peut pas rediriger les jetons ailleurs.
 	if err := s.proxy.PinSessionURLs(&newAcc); err != nil {
+		slog.Warn("OIDC callback rejeté par PinSessionURLs", "jmap_host", newAcc.Host, "api_url", newAcc.APIUrl, "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
 	}
@@ -285,9 +289,11 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	accounts, _ := s.vault.Load(r)
 	accounts = append(accounts, newAcc)
 	if err := s.vault.Save(w, accounts); err != nil {
+		slog.Error("OIDC callback erreur sauvegarde vault", "err", err)
 		http.Redirect(w, r, "/?oidc_error="+url.QueryEscape("erreur sauvegarde session"), http.StatusFound)
 		return
 	}
 
+	slog.Info("Connexion OIDC réussie", "jmap_host", newAcc.Host, "username", newAcc.Username, "client_id", newAcc.ClientID)
 	http.Redirect(w, r, "/", http.StatusFound)
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -243,6 +243,7 @@ func (p *Proxy) DiscoverWithAccount(w http.ResponseWriter, r *http.Request, acc 
 		return nil, errors.New("serveur JMAP non autorisé")
 	}
 	endpoint := host + "/.well-known/jmap"
+	slog.Debug("JMAP discovery en cours", "endpoint", endpoint, "auth_type", acc.AuthType)
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -259,6 +260,14 @@ func (p *Proxy) DiscoverWithAccount(w http.ResponseWriter, r *http.Request, acc 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		slog.Warn("JMAP discovery refusée par le serveur mail",
+			"endpoint", endpoint,
+			"auth_type", acc.AuthType,
+			"status", resp.StatusCode,
+			"www_authenticate", resp.Header.Get("WWW-Authenticate"),
+			"body", truncateLogBody(body, 512),
+		)
 		return nil, errors.New("échec auth ou endpoint JMAP introuvable (" + resp.Status + ")")
 	}
 	var session SessionResponse
@@ -301,7 +310,7 @@ func (p *Proxy) ForwardAPI(w http.ResponseWriter, r *http.Request, acc crypto.Ac
 	}
 	defer resp.Body.Close()
 	w.Header().Set("Content-Type", "application/json")
-	log.Printf("[Stalwart API] %q %q -> %d", r.Method, req.URL.Path, resp.StatusCode)
+	slog.Debug("Stalwart API", "method", r.Method, "path", req.URL.Path, "status", resp.StatusCode)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }
@@ -335,7 +344,7 @@ func (p *Proxy) ForwardUpload(w http.ResponseWriter, r *http.Request, acc crypto
 	}
 	defer resp.Body.Close()
 	w.Header().Set("Content-Type", "application/json")
-	log.Printf("[Stalwart API] %q %q -> %d", r.Method, req.URL.Path, resp.StatusCode)
+	slog.Debug("Stalwart API", "method", r.Method, "path", req.URL.Path, "status", resp.StatusCode)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }
@@ -372,7 +381,7 @@ func (p *Proxy) ForwardDownload(w http.ResponseWriter, r *http.Request, acc cryp
 	defer resp.Body.Close()
 	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	log.Printf("[Stalwart API] %q %q -> %d", r.Method, req.URL.Path, resp.StatusCode)
+	slog.Debug("Stalwart API", "method", r.Method, "path", req.URL.Path, "status", resp.StatusCode)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }
@@ -463,7 +472,7 @@ func (p *Proxy) ForwardStalwartAPI(w http.ResponseWriter, r *http.Request, acc c
 	defer resp.Body.Close()
 
 	w.Header().Set("Content-Type", "application/json")
-	log.Printf("[Stalwart API] %q %q -> %d", r.Method, req.URL.Path, resp.StatusCode)
+	slog.Debug("Stalwart API", "method", r.Method, "path", req.URL.Path, "status", resp.StatusCode)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }

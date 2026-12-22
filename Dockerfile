@@ -8,7 +8,7 @@ ARG APP_VERSION=""
 RUN APP_VERSION="${APP_VERSION}" npm run build
 
 # Étape 2 : Build Backend Go (avec embed du frontend + timetzdata)
-FROM --platform=$BUILDPLATFORM golang:alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS backend-builder
 RUN apk add --no-cache ca-certificates
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
