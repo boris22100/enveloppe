@@ -84,6 +84,8 @@ sed -i "s/remplace_moi_par_une_chaine_aleatoire_longue/$(openssl rand -hex 32)/"
 | `OIDC_USE_CIMD` | *(Optionnel)* Utilise l'URL `https://<PUBLIC_APP_URL>/oauth-client.json` comme `client_id` (CIMD) | `false` *(défaut)* |
 | `OIDC_CLIENT_ID` | *(Optionnel)* Identifiant d'un client OAuth2 déclaré manuellement dans Stalwart (prioritaire sur CIMD) | `enveloppe` *(défaut)* |
 | `OIDC_CLIENT_SECRET` | *(Optionnel)* Secret client pour un client confidentiel (inutile en PKCE public). Si renseigné, `OIDC_ISSUER` doit l'être aussi, sinon le démarrage échoue | *(vide par défaut)* |
+| `LOG_LEVEL` | *(Optionnel)* Niveau de logs (`debug`, `info`, `warn`, `error`) | `info` *(défaut)* |
+| `LOG_FORMAT` | *(Optionnel)* Format des logs (`text` ou `json`) | `text` *(défaut)* |
 
 ### 3. Activer la connexion OIDC dans Stalwart (Optionnel)
 
